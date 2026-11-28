@@ -583,7 +583,7 @@ export default function Courses() {
                               <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
                                 <div className="space-y-2">
                                   <span className="text-[11px] font-semibold text-blue-400 uppercase tracking-wider block">
-                                    {subCat.title === 'Other Courses' ? 'NON-STCW Courses' : subCat.title}
+                                    {(subCat.title === 'Other Courses' || subCat.title === 'NON-STCW Courses' || subCat.category_id === 'other-courses') ? 'NON-STCW Courses' : subCat.title}
                                   </span>
                                   <h4 className="text-base font-bold text-white group-hover:text-blue-300 transition-colors line-clamp-2">
                                     {item.name}

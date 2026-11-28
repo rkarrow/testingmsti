@@ -112,6 +112,12 @@ export default function Footer() {
                   </Link>
                 </li>
               ))}
+              <li>
+                <a href="https://onboard.msti.lk" target="_blank" rel="noopener noreferrer" className="text-amber-400 text-xs hover:text-amber-300 transition-colors flex items-center gap-1.5">
+                  <span className="text-amber-600">›</span> Cadet Onboard Portal
+                  <span className="ml-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30">NEW</span>
+                </a>
+              </li>
             </ul>
           </div>
 
@@ -124,6 +130,26 @@ export default function Footer() {
             <p className="text-navy-400 text-xs leading-relaxed">
               Stay updated about the Course Commencement Dates, DGMS Regulations &amp; New Amendments
             </p>
+            {/* Onboard Portal Announcement */}
+            <a
+              href="https://onboard.msti.lk"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 hover:border-amber-400/60 hover:bg-amber-500/15 transition-all group"
+            >
+              <span className="w-7 h-7 rounded-md bg-amber-500/20 flex items-center justify-center shrink-0">
+                <svg className="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+              </span>
+              <div className="flex-1 min-w-0">
+                <p className="text-amber-400 text-[11px] font-semibold">Cadet Onboard Portal</p>
+                <p className="text-navy-400 text-[10px] leading-tight">Engine &amp; Deck Cadet placement records</p>
+              </div>
+              <svg className="w-3.5 h-3.5 text-amber-500 group-hover:text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+              </svg>
+            </a>
             <form className="flex flex-col gap-2" onSubmit={(e) => e.preventDefault()}>
               <input
                 type="email"
