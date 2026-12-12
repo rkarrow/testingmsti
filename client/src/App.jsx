@@ -25,6 +25,12 @@ import AdminAnalytics from './pages/admin/AdminAnalytics'
 import AdminGallery from './pages/admin/AdminGallery'
 import AdminSecurity from './pages/admin/AdminSecurity'
 
+// Onboard Placement Portal Pages
+import OnboardPortalAuth from './pages/onboard/OnboardPortalAuth'
+import OnboardCadetDashboard from './pages/onboard/OnboardCadetDashboard'
+import OnboardAdminLogin from './pages/onboard/OnboardAdminLogin'
+import OnboardAdminDashboard from './pages/onboard/OnboardAdminDashboard'
+
 function PublicLayout({ children }) {
   return (
     <div className="min-h-screen flex flex-col bg-navy-950">
@@ -42,37 +48,56 @@ function Tracker() {
 }
 
 function App() {
+  const isOnboardSubdomain =
+    typeof window !== 'undefined' && window.location.hostname.startsWith('onboard.')
+
   return (
     <Router>
       <ScrollToTop />
       <Tracker />
-      <Routes>
-        {/* Public Routes */}
-        <Route path="/" element={<PublicLayout><Home /></PublicLayout>} />
-        <Route path="/about" element={<PublicLayout><About /></PublicLayout>} />
-        <Route path="/courses" element={<PublicLayout><Courses /></PublicLayout>} />
-        <Route path="/courses/:id" element={<PublicLayout><CourseDetail /></PublicLayout>} />
-        <Route path="/news" element={<PublicLayout><News /></PublicLayout>} />
-        <Route path="/news/:id" element={<PublicLayout><NewsDetail /></PublicLayout>} />
-        <Route path="/contact" element={<PublicLayout><Contact /></PublicLayout>} />
-        <Route path="/gallery" element={<PublicLayout><Gallery /></PublicLayout>} />
+      {isOnboardSubdomain ? (
+        <Routes>
+          <Route path="/" element={<OnboardPortalAuth />} />
+          <Route path="/dashboard" element={<OnboardCadetDashboard />} />
+          <Route path="/admin/login" element={<OnboardAdminLogin />} />
+          <Route path="/admin" element={<OnboardAdminDashboard />} />
+          <Route path="*" element={<OnboardPortalAuth />} />
+        </Routes>
+      ) : (
+        <Routes>
+          {/* Public Routes */}
+          <Route path="/" element={<PublicLayout><Home /></PublicLayout>} />
+          <Route path="/about" element={<PublicLayout><About /></PublicLayout>} />
+          <Route path="/courses" element={<PublicLayout><Courses /></PublicLayout>} />
+          <Route path="/courses/:id" element={<PublicLayout><CourseDetail /></PublicLayout>} />
+          <Route path="/news" element={<PublicLayout><News /></PublicLayout>} />
+          <Route path="/news/:id" element={<PublicLayout><NewsDetail /></PublicLayout>} />
+          <Route path="/contact" element={<PublicLayout><Contact /></PublicLayout>} />
+          <Route path="/gallery" element={<PublicLayout><Gallery /></PublicLayout>} />
 
-        {/* Admin Login Route */}
-        <Route path="/admin/login" element={<AdminLogin />} />
+          {/* Onboard Placement Portal Routes */}
+          <Route path="/onboard" element={<OnboardPortalAuth />} />
+          <Route path="/onboard/dashboard" element={<OnboardCadetDashboard />} />
+          <Route path="/onboard/admin/login" element={<OnboardAdminLogin />} />
+          <Route path="/onboard/admin" element={<OnboardAdminDashboard />} />
 
-        {/* Admin Protected Dashboard Routes */}
-        <Route path="/admin" element={<AdminLayout />}>
-          <Route index element={<AdminDashboard />} />
-          <Route path="hero" element={<AdminHero />} />
-          <Route path="about" element={<AdminAbout />} />
-          <Route path="courses" element={<AdminCourses />} />
-          <Route path="news" element={<AdminNews />} />
-          <Route path="contacts" element={<AdminContacts />} />
-          <Route path="analytics" element={<AdminAnalytics />} />
-          <Route path="gallery" element={<AdminGallery />} />
-          <Route path="security" element={<AdminSecurity />} />
-        </Route>
-      </Routes>
+          {/* Admin Login Route */}
+          <Route path="/admin/login" element={<AdminLogin />} />
+
+          {/* Admin Protected Dashboard Routes */}
+          <Route path="/admin" element={<AdminLayout />}>
+            <Route index element={<AdminDashboard />} />
+            <Route path="hero" element={<AdminHero />} />
+            <Route path="about" element={<AdminAbout />} />
+            <Route path="courses" element={<AdminCourses />} />
+            <Route path="news" element={<AdminNews />} />
+            <Route path="contacts" element={<AdminContacts />} />
+            <Route path="analytics" element={<AdminAnalytics />} />
+            <Route path="gallery" element={<AdminGallery />} />
+            <Route path="security" element={<AdminSecurity />} />
+          </Route>
+        </Routes>
+      )}
     </Router>
   )
 }

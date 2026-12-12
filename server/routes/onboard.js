@@ -1,0 +1,566 @@
+const express = require('express');
+const jwt = require('jsonwebtoken');
+const router = express.Router();
+
+const Cadet = require('../models/Cadet');
+const OnboardStaff = require('../models/OnboardStaff');
+const User = require('../models/User');
+const { JWT_SECRET } = require('../middleware/auth');
+const { protectCadet, protectStaff, requireStaffPermission } = require('../middleware/onboardAuth');
+
+const signToken = (id, type) => {
+  return jwt.sign({ id, type }, JWT_SECRET, { expiresIn: '7d' });
+};
+
+const sanitizeCadet = (cadetDoc) => {
+  const obj = cadetDoc.toObject ? cadetDoc.toObject() : { ...cadetDoc };
+  delete obj.password;
+  return obj;
+};
+
+const sanitizeStaff = (staffDoc) => {
+  const obj = staffDoc.toObject ? staffDoc.toObject() : { ...staffDoc };
+  delete obj.password;
+  return obj;
+};
+
+// ==========================================
+// 1. CADET AUTHENTICATION
+// ==========================================
+
+// @route   POST /api/onboard/cadet/register
+router.post('/cadet/register', async (req, res) => {
+  try {
+    const { fullName, email, password, stream, studentId, cdcNumber } = req.body;
+
+    if (!fullName || !email || !password || !stream) {
+      return res.status(400).json({
+        success: false,
+        message: 'Full name, email, password, and stream (Deck/Engine) are required.',
+      });
+    }
+
+    if (!['Deck', 'Engine'].includes(stream)) {
+      return res.status(400).json({ success: false, message: 'Stream must be Deck or Engine.' });
+    }
+
+    if (password.length < 6) {
+      return res.status(400).json({ success: false, message: 'Password must be at least 6 characters.' });
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const existing = await Cadet.findOne({ email: normalizedEmail });
+    if (existing) {
+      return res.status(400).json({ success: false, message: 'A cadet account with this email already exists.' });
+    }
+
+    const cadet = await Cadet.create({
+      fullName: fullName.trim(),
+      email: normalizedEmail,
+      password,
+      stream,
+      studentId: studentId ? studentId.trim() : '',
+      cdcNumber: cdcNumber ? cdcNumber.trim() : '',
+    });
+
+    const token = signToken(cadet._id, 'cadet');
+    res.status(201).json({
+      success: true,
+      token,
+      cadet: sanitizeCadet(cadet),
+    });
+  } catch (error) {
+    console.error('Cadet register error:', error);
+    res.status(500).json({ success: false, message: 'Server error during registration.' });
+  }
+});
+
+// @route   POST /api/onboard/cadet/login
+router.post('/cadet/login', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+    if (!email || !password) {
+      return res.status(400).json({ success: false, message: 'Email and password are required.' });
+    }
+
+    const cadet = await Cadet.findOne({ email: email.toLowerCase().trim() });
+    if (!cadet || !(await cadet.matchPassword(password))) {
+      return res.status(401).json({ success: false, message: 'Invalid email or password.' });
+    }
+
+    const token = signToken(cadet._id, 'cadet');
+    res.json({
+      success: true,
+      token,
+      cadet: sanitizeCadet(cadet),
+    });
+  } catch (error) {
+    console.error('Cadet login error:', error);
+    res.status(500).json({ success: false, message: 'Server error during login.' });
+  }
+});
+
+// ==========================================
+// 2. CADET PORTAL (SELF-SERVICE)
+// ==========================================
+
+// @route   GET /api/onboard/cadet/me
+router.get('/cadet/me', protectCadet, async (req, res) => {
+  res.json({ success: true, cadet: req.cadet });
+});
+
+// @route   PUT /api/onboard/cadet/profile
+router.put('/cadet/profile', protectCadet, async (req, res) => {
+  try {
+    const { fullName, stream, studentId, cdcNumber, personalDetails, trainingDetails } = req.body;
+    const cadet = await Cadet.findById(req.cadet._id);
+    if (!cadet) {
+      return res.status(404).json({ success: false, message: 'Cadet not found.' });
+    }
+
+    if (fullName) cadet.fullName = fullName.trim();
+    if (stream && ['Deck', 'Engine'].includes(stream)) cadet.stream = stream;
+    if (studentId !== undefined) cadet.studentId = String(studentId).trim();
+    if (cdcNumber !== undefined) cadet.cdcNumber = String(cdcNumber).trim();
+
+    if (personalDetails && typeof personalDetails === 'object') {
+      cadet.personalDetails = {
+        ...cadet.personalDetails.toObject(),
+        ...personalDetails,
+      };
+    }
+
+    if (trainingDetails && typeof trainingDetails === 'object') {
+      cadet.trainingDetails = {
+        ...cadet.trainingDetails.toObject(),
+        ...trainingDetails,
+      };
+    }
+
+    await cadet.save();
+    res.json({ success: true, message: 'Profile & training details saved.', cadet: sanitizeCadet(cadet) });
+  } catch (error) {
+    console.error('Cadet profile update error:', error);
+    res.status(500).json({ success: false, message: 'Failed to update profile.' });
+  }
+});
+
+// @route   PUT /api/onboard/cadet/placement1
+router.put('/cadet/placement1', protectCadet, async (req, res) => {
+  try {
+    const cadet = await Cadet.findById(req.cadet._id);
+    if (!cadet) {
+      return res.status(404).json({ success: false, message: 'Cadet not found.' });
+    }
+
+    const {
+      vesselName,
+      imoNumber,
+      vesselType,
+      shippingCompany,
+      manningAgent,
+      rank,
+      joiningPort,
+      signOnDate,
+      signOffDate,
+      status,
+      remarks,
+    } = req.body;
+
+    if (!vesselName || !shippingCompany || !signOnDate) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vessel name, shipping company, and sign-on date are required for Placement 1.',
+      });
+    }
+
+    cadet.placement1 = {
+      ...cadet.placement1.toObject(),
+      isRecorded: true,
+      isConfirmed: true,
+      vesselName: vesselName.trim(),
+      imoNumber: imoNumber ? imoNumber.trim() : '',
+      vesselType: vesselType ? vesselType.trim() : '',
+      shippingCompany: shippingCompany.trim(),
+      manningAgent: manningAgent ? manningAgent.trim() : '',
+      rank: rank ? rank.trim() : `${cadet.stream} Cadet`,
+      joiningPort: joiningPort ? joiningPort.trim() : '',
+      signOnDate,
+      signOffDate: signOffDate || '',
+      status: ['Not Started', 'Confirmed', 'Onboard', 'Completed'].includes(status) ? status : 'Onboard',
+      remarks: remarks ? remarks.trim() : '',
+      updatedAt: new Date(),
+    };
+
+    await cadet.save();
+    res.json({ success: true, message: 'First onboard placement saved.', cadet: sanitizeCadet(cadet) });
+  } catch (error) {
+    console.error('Placement 1 update error:', error);
+    res.status(500).json({ success: false, message: 'Failed to save first placement.' });
+  }
+});
+
+// @route   PUT /api/onboard/cadet/placement2
+router.put('/cadet/placement2', protectCadet, async (req, res) => {
+  try {
+    const cadet = await Cadet.findById(req.cadet._id);
+    if (!cadet) {
+      return res.status(404).json({ success: false, message: 'Cadet not found.' });
+    }
+
+    if (!cadet.placement1 || !cadet.placement1.isRecorded) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please record your First Onboard Placement before adding your Second Placement.',
+      });
+    }
+
+    const {
+      vesselName,
+      imoNumber,
+      vesselType,
+      shippingCompany,
+      manningAgent,
+      rank,
+      joiningPort,
+      signOnDate,
+      signOffDate,
+      status,
+      remarks,
+    } = req.body;
+
+    if (!vesselName || !shippingCompany || !signOnDate) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vessel name, shipping company, and sign-on/joining date are required for Placement 2.',
+      });
+    }
+
+    cadet.placement2 = {
+      ...cadet.placement2.toObject(),
+      isRecorded: true,
+      isConfirmed: true,
+      vesselName: vesselName.trim(),
+      imoNumber: imoNumber ? imoNumber.trim() : '',
+      vesselType: vesselType ? vesselType.trim() : '',
+      shippingCompany: shippingCompany.trim(),
+      manningAgent: manningAgent ? manningAgent.trim() : '',
+      rank: rank ? rank.trim() : `${cadet.stream} Cadet`,
+      joiningPort: joiningPort ? joiningPort.trim() : '',
+      signOnDate,
+      signOffDate: signOffDate || '',
+      status: ['Not Started', 'Confirmed', 'Onboard', 'Completed'].includes(status) ? status : 'Confirmed',
+      remarks: remarks ? remarks.trim() : '',
+      updatedAt: new Date(),
+    };
+
+    await cadet.save();
+    res.json({ success: true, message: 'Second onboard placement saved.', cadet: sanitizeCadet(cadet) });
+  } catch (error) {
+    console.error('Placement 2 update error:', error);
+    res.status(500).json({ success: false, message: 'Failed to save second placement.' });
+  }
+});
+
+// ==========================================
+// 3. STAFF ADMIN AUTHENTICATION
+// ==========================================
+
+// @route   POST /api/onboard/staff/login
+router.post('/staff/login', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+    if (!email || !password) {
+      return res.status(400).json({ success: false, message: 'Email and password are required.' });
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    let staff = await OnboardStaff.findOne({ email: normalizedEmail });
+
+    // Bootstrap first Super Admin from main MSTI User account if no staff accounts exist yet
+    if (!staff) {
+      const staffCount = await OnboardStaff.countDocuments();
+      if (staffCount === 0) {
+        const mainAdmin = await User.findOne({ email: normalizedEmail });
+        if (mainAdmin && (await mainAdmin.matchPassword(password))) {
+          staff = await OnboardStaff.create({
+            name: mainAdmin.name || 'MSTI Super Admin',
+            email: normalizedEmail,
+            password,
+            designation: 'Portal Administrator',
+            isSuperAdmin: true,
+            isActive: true,
+            permissions: {
+              viewRecords: true,
+              editRecords: true,
+              manageUsers: true,
+            },
+          });
+        }
+      }
+    }
+
+    if (!staff) {
+      return res.status(401).json({ success: false, message: 'Invalid staff credentials.' });
+    }
+
+    if (!staff.isActive) {
+      return res.status(403).json({ success: false, message: 'Your staff account has been deactivated.' });
+    }
+
+    const isMatch = await staff.matchPassword(password);
+    if (!isMatch) {
+      return res.status(401).json({ success: false, message: 'Invalid staff credentials.' });
+    }
+
+    const token = signToken(staff._id, 'staff');
+    res.json({
+      success: true,
+      token,
+      staff: sanitizeStaff(staff),
+    });
+  } catch (error) {
+    console.error('Staff login error:', error);
+    res.status(500).json({ success: false, message: 'Server error during staff login.' });
+  }
+});
+
+// @route   GET /api/onboard/staff/me
+router.get('/staff/me', protectStaff, async (req, res) => {
+  res.json({ success: true, staff: req.staff });
+});
+
+// ==========================================
+// 4. ADMIN — CADET RECORDS (viewRecords / editRecords)
+// ==========================================
+
+// @route   GET /api/onboard/admin/cadets
+router.get('/admin/cadets', protectStaff, requireStaffPermission('viewRecords'), async (req, res) => {
+  try {
+    const { stream, search, placementStatus } = req.query;
+    const query = {};
+
+    if (stream && ['Deck', 'Engine'].includes(stream)) {
+      query.stream = stream;
+    }
+
+    if (search && search.trim()) {
+      const rx = new RegExp(search.trim(), 'i');
+      query.$or = [
+        { fullName: rx },
+        { email: rx },
+        { studentId: rx },
+        { cdcNumber: rx },
+        { 'trainingDetails.batchNumber': rx },
+        { 'placement1.vesselName': rx },
+        { 'placement1.shippingCompany': rx },
+        { 'placement2.vesselName': rx },
+        { 'placement2.shippingCompany': rx },
+      ];
+    }
+
+    if (placementStatus === 'p1_recorded') {
+      query['placement1.isRecorded'] = true;
+    } else if (placementStatus === 'p2_recorded') {
+      query['placement2.isRecorded'] = true;
+    } else if (placementStatus === 'unplaced') {
+      query['placement1.isRecorded'] = { $ne: true };
+    }
+
+    const cadets = await Cadet.find(query).select('-password').sort({ updatedAt: -1 });
+
+    // Overall stats across all cadets
+    const allCadets = await Cadet.find({}).select('stream placement1.isRecorded placement1.status placement2.isRecorded placement2.status');
+    const stats = {
+      total: allCadets.length,
+      deck: allCadets.filter((c) => c.stream === 'Deck').length,
+      engine: allCadets.filter((c) => c.stream === 'Engine').length,
+      placement1Count: allCadets.filter((c) => c.placement1?.isRecorded).length,
+      placement2Count: allCadets.filter((c) => c.placement2?.isRecorded).length,
+    };
+
+    res.json({ success: true, cadets, stats });
+  } catch (error) {
+    console.error('Admin fetch cadets error:', error);
+    res.status(500).json({ success: false, message: 'Failed to load cadet records.' });
+  }
+});
+
+// @route   GET /api/onboard/admin/cadets/:id
+router.get('/admin/cadets/:id', protectStaff, requireStaffPermission('viewRecords'), async (req, res) => {
+  try {
+    const cadet = await Cadet.findById(req.params.id).select('-password');
+    if (!cadet) {
+      return res.status(404).json({ success: false, message: 'Cadet record not found.' });
+    }
+    res.json({ success: true, cadet });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to load cadet record.' });
+  }
+});
+
+// @route   PUT /api/onboard/admin/cadets/:id
+router.put('/admin/cadets/:id', protectStaff, requireStaffPermission('editRecords'), async (req, res) => {
+  try {
+    const cadet = await Cadet.findById(req.params.id);
+    if (!cadet) {
+      return res.status(404).json({ success: false, message: 'Cadet record not found.' });
+    }
+
+    const {
+      fullName,
+      stream,
+      studentId,
+      cdcNumber,
+      personalDetails,
+      trainingDetails,
+      placement1,
+      placement2,
+      adminNotes,
+    } = req.body;
+
+    if (fullName) cadet.fullName = fullName.trim();
+    if (stream && ['Deck', 'Engine'].includes(stream)) cadet.stream = stream;
+    if (studentId !== undefined) cadet.studentId = String(studentId).trim();
+    if (cdcNumber !== undefined) cadet.cdcNumber = String(cdcNumber).trim();
+    if (adminNotes !== undefined) cadet.adminNotes = String(adminNotes).trim();
+
+    if (personalDetails && typeof personalDetails === 'object') {
+      cadet.personalDetails = { ...cadet.personalDetails.toObject(), ...personalDetails };
+    }
+    if (trainingDetails && typeof trainingDetails === 'object') {
+      cadet.trainingDetails = { ...cadet.trainingDetails.toObject(), ...trainingDetails };
+    }
+    if (placement1 && typeof placement1 === 'object') {
+      cadet.placement1 = { ...cadet.placement1.toObject(), ...placement1, updatedAt: new Date() };
+    }
+    if (placement2 && typeof placement2 === 'object') {
+      cadet.placement2 = { ...cadet.placement2.toObject(), ...placement2, updatedAt: new Date() };
+    }
+
+    await cadet.save();
+    res.json({ success: true, message: 'Cadet record updated.', cadet: sanitizeCadet(cadet) });
+  } catch (error) {
+    console.error('Admin update cadet error:', error);
+    res.status(500).json({ success: false, message: 'Failed to update cadet record.' });
+  }
+});
+
+// @route   DELETE /api/onboard/admin/cadets/:id
+router.delete('/admin/cadets/:id', protectStaff, requireStaffPermission('editRecords'), async (req, res) => {
+  try {
+    const cadet = await Cadet.findByIdAndDelete(req.params.id);
+    if (!cadet) {
+      return res.status(404).json({ success: false, message: 'Cadet record not found.' });
+    }
+    res.json({ success: true, message: 'Cadet record deleted.' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to delete cadet record.' });
+  }
+});
+
+// ==========================================
+// 5. ADMIN — STAFF USER & PERMISSION MANAGEMENT (manageUsers)
+// ==========================================
+
+// @route   GET /api/onboard/admin/staff
+router.get('/admin/staff', protectStaff, requireStaffPermission('manageUsers'), async (req, res) => {
+  try {
+    const staffList = await OnboardStaff.find({}).select('-password').sort({ createdAt: -1 });
+    res.json({ success: true, staff: staffList });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to load staff users.' });
+  }
+});
+
+// @route   POST /api/onboard/admin/staff
+router.post('/admin/staff', protectStaff, requireStaffPermission('manageUsers'), async (req, res) => {
+  try {
+    const { name, email, password, designation, permissions } = req.body;
+    if (!name || !email || !password) {
+      return res.status(400).json({ success: false, message: 'Name, email, and password are required.' });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ success: false, message: 'Password must be at least 6 characters.' });
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const existing = await OnboardStaff.findOne({ email: normalizedEmail });
+    if (existing) {
+      return res.status(400).json({ success: false, message: 'A staff account with this email already exists.' });
+    }
+
+    const staff = await OnboardStaff.create({
+      name: name.trim(),
+      email: normalizedEmail,
+      password,
+      designation: designation ? designation.trim() : 'Placement Officer',
+      isSuperAdmin: false,
+      isActive: true,
+      permissions: {
+        viewRecords: permissions?.viewRecords !== undefined ? !!permissions.viewRecords : true,
+        editRecords: !!permissions?.editRecords,
+        manageUsers: !!permissions?.manageUsers,
+      },
+    });
+
+    res.status(201).json({ success: true, message: 'Staff account created.', staff: sanitizeStaff(staff) });
+  } catch (error) {
+    console.error('Create staff error:', error);
+    res.status(500).json({ success: false, message: 'Failed to create staff account.' });
+  }
+});
+
+// @route   PUT /api/onboard/admin/staff/:id
+router.put('/admin/staff/:id', protectStaff, requireStaffPermission('manageUsers'), async (req, res) => {
+  try {
+    const staff = await OnboardStaff.findById(req.params.id);
+    if (!staff) {
+      return res.status(404).json({ success: false, message: 'Staff account not found.' });
+    }
+
+    const { name, designation, isActive, permissions, password } = req.body;
+    if (name) staff.name = name.trim();
+    if (designation !== undefined) staff.designation = designation.trim();
+    if (isActive !== undefined && String(staff._id) !== String(req.staff._id)) {
+      staff.isActive = !!isActive;
+    }
+    if (permissions && typeof permissions === 'object') {
+      staff.permissions = {
+        viewRecords: !!permissions.viewRecords,
+        editRecords: !!permissions.editRecords,
+        manageUsers: !!permissions.manageUsers,
+      };
+    }
+    if (password && password.length >= 6) {
+      staff.password = password;
+    }
+
+    await staff.save();
+    res.json({ success: true, message: 'Staff account updated.', staff: sanitizeStaff(staff) });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to update staff account.' });
+  }
+});
+
+// @route   DELETE /api/onboard/admin/staff/:id
+router.delete('/admin/staff/:id', protectStaff, requireStaffPermission('manageUsers'), async (req, res) => {
+  try {
+    if (String(req.params.id) === String(req.staff._id)) {
+      return res.status(400).json({ success: false, message: 'You cannot delete your own account.' });
+    }
+    const staff = await OnboardStaff.findById(req.params.id);
+    if (!staff) {
+      return res.status(404).json({ success: false, message: 'Staff account not found.' });
+    }
+    if (staff.isSuperAdmin) {
+      return res.status(400).json({ success: false, message: 'Super Admin account cannot be deleted.' });
+    }
+    await staff.deleteOne();
+    res.json({ success: true, message: 'Staff account deleted.' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to delete staff account.' });
+  }
+});
+
+module.exports = router;

@@ -34,6 +34,8 @@ const authLimiter = rateLimit({
 // Apply rate limiter to API routes
 app.use('/api', apiLimiter);
 app.use('/api/auth/login', authLimiter);
+app.use('/api/onboard/cadet/login', authLimiter);
+app.use('/api/onboard/staff/login', authLimiter);
 
 // 3. Prevent NoSQL Injection attacks by sanitizing input
 app.use(mongoSanitize());
@@ -43,6 +45,8 @@ const allowedOrigins = [
   'http://localhost:5173',
   'http://127.0.0.1:5173',
   'http://localhost:3000',
+  'https://onboard.msti.lk',
+  'http://onboard.msti.lk',
   process.env.CLIENT_URL,
 ].filter(Boolean);
 
@@ -85,6 +89,7 @@ app.use('/api/news', require('./routes/news'));
 app.use('/api/contact', require('./routes/contact'));
 app.use('/api/track', require('./routes/track'));
 app.use('/api/gallery', require('./routes/gallery'));
+app.use('/api/onboard', require('./routes/onboard'));
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
