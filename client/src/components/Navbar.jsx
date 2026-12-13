@@ -137,7 +137,15 @@ export default function Navbar() {
           </div>
 
           {/* Right Actions */}
-          <div className="hidden md:flex items-center gap-3">
+          <div className="hidden md:flex items-center gap-2.5">
+            <a
+              href="https://onboard.msti.lk"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="border border-amber-500/60 bg-amber-50 hover:bg-amber-100 text-amber-800 text-sm font-semibold py-2 px-4 rounded transition-colors"
+            >
+              Onboard Portal
+            </a>
             <Link to="/contact" className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold py-2.5 px-6 rounded transition-colors">
               Apply Now
             </Link>
@@ -173,6 +181,15 @@ export default function Navbar() {
               </NavLink>
             ))}
             <div className="pt-4 mt-2 border-t border-gray-100 flex flex-col gap-3">
+              <a
+                href="https://onboard.msti.lk"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setIsOpen(false)}
+                className="border border-amber-500/60 bg-amber-50 text-amber-800 text-sm font-semibold py-2.5 px-6 rounded text-center"
+              >
+                Onboard Portal
+              </a>
               <Link
                 to="/contact"
                 onClick={() => setIsOpen(false)}
