@@ -277,27 +277,43 @@ router.post('/staff/login', async (req, res) => {
     const normalizedEmail = email.toLowerCase().trim();
     let staff = await OnboardStaff.findOne({ email: normalizedEmail });
 
-    // Bootstrap first Super Admin from main MSTI User account (or default admin credentials) if no staff accounts exist yet
+    // Bootstrap Super Admin if not yet created in OnboardStaff
     if (!staff) {
-      const staffCount = await OnboardStaff.countDocuments();
-      if (staffCount === 0) {
-        const mainAdmin = await User.findOne({ email: normalizedEmail });
-        const matchesMainAdmin = mainAdmin && (await mainAdmin.matchPassword(password));
-        const matchesDefaultAdmin = normalizedEmail === 'onboard.admin@msti.lk' && password === 'Msti@Onb0ard#2026!';
-        if (matchesMainAdmin || matchesDefaultAdmin) {
-          staff = await OnboardStaff.create({
-            name: mainAdmin?.name || 'MSTI Super Admin',
-            email: normalizedEmail,
-            password,
-            designation: 'Portal Administrator',
-            isSuperAdmin: true,
-            isActive: true,
-            permissions: {
-              viewRecords: true,
-              editRecords: true,
-              manageUsers: true,
-            },
-          });
+      const matchesDefaultAdmin =
+        normalizedEmail === 'onboard.admin@msti.lk' && password === 'Msti@Onb0ard#2026!';
+      if (matchesDefaultAdmin) {
+        staff = await OnboardStaff.create({
+          name: 'MSTI Super Admin',
+          email: normalizedEmail,
+          password,
+          designation: 'Portal Administrator',
+          isSuperAdmin: true,
+          isActive: true,
+          permissions: {
+            viewRecords: true,
+            editRecords: true,
+            manageUsers: true,
+          },
+        });
+      } else {
+        const staffCount = await OnboardStaff.countDocuments();
+        if (staffCount === 0) {
+          const mainAdmin = await User.findOne({ email: normalizedEmail });
+          if (mainAdmin && (await mainAdmin.matchPassword(password))) {
+            staff = await OnboardStaff.create({
+              name: mainAdmin.name || 'MSTI Super Admin',
+              email: normalizedEmail,
+              password,
+              designation: 'Portal Administrator',
+              isSuperAdmin: true,
+              isActive: true,
+              permissions: {
+                viewRecords: true,
+                editRecords: true,
+                manageUsers: true,
+              },
+            });
+          }
         }
       }
     }
