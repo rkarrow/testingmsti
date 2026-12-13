@@ -283,7 +283,7 @@ router.post('/staff/login', async (req, res) => {
       if (staffCount === 0) {
         const mainAdmin = await User.findOne({ email: normalizedEmail });
         const matchesMainAdmin = mainAdmin && (await mainAdmin.matchPassword(password));
-        const matchesDefaultAdmin = normalizedEmail === 'admin@msti.lk' && password === 'admin123';
+        const matchesDefaultAdmin = normalizedEmail === 'onboard.admin@msti.lk' && password === 'Msti@Onb0ard#2026!';
         if (matchesMainAdmin || matchesDefaultAdmin) {
           staff = await OnboardStaff.create({
             name: mainAdmin?.name || 'MSTI Super Admin',
