@@ -277,14 +277,16 @@ router.post('/staff/login', async (req, res) => {
     const normalizedEmail = email.toLowerCase().trim();
     let staff = await OnboardStaff.findOne({ email: normalizedEmail });
 
-    // Bootstrap first Super Admin from main MSTI User account if no staff accounts exist yet
+    // Bootstrap first Super Admin from main MSTI User account (or default admin credentials) if no staff accounts exist yet
     if (!staff) {
       const staffCount = await OnboardStaff.countDocuments();
       if (staffCount === 0) {
         const mainAdmin = await User.findOne({ email: normalizedEmail });
-        if (mainAdmin && (await mainAdmin.matchPassword(password))) {
+        const matchesMainAdmin = mainAdmin && (await mainAdmin.matchPassword(password));
+        const matchesDefaultAdmin = normalizedEmail === 'admin@msti.lk' && password === 'admin123';
+        if (matchesMainAdmin || matchesDefaultAdmin) {
           staff = await OnboardStaff.create({
-            name: mainAdmin.name || 'MSTI Super Admin',
+            name: mainAdmin?.name || 'MSTI Super Admin',
             email: normalizedEmail,
             password,
             designation: 'Portal Administrator',
