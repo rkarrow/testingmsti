@@ -41,9 +41,9 @@ export default function OnboardAdminLogin() {
   return (
     <div className="min-h-screen bg-navy-950 text-white flex flex-col justify-center items-center px-4 py-12">
       <div className="max-w-md w-full space-y-6">
-        <div className="text-center space-y-2">
-          <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center mx-auto text-amber-400">
-            <FiShield size={26} />
+        <div className="text-center space-y-3">
+          <div className="inline-flex bg-white px-4 py-2 rounded-2xl shadow-lg mx-auto">
+            <img src="/msti-logo.jpg" alt="MSTI Maritime Academy" className="h-10 w-auto object-contain" />
           </div>
           <h1 className="text-2xl font-extrabold text-white">Onboard Portal — Staff Admin</h1>
           <p className="text-xs text-navy-400">

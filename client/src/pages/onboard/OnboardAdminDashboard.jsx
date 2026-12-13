@@ -268,8 +268,8 @@ export default function OnboardAdminDashboard() {
       <header className="border-b border-navy-800 bg-navy-900/80 backdrop-blur-md sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400">
-              <FiShield size={18} />
+            <div className="bg-white px-2.5 py-1 rounded-xl shadow-lg flex items-center justify-center">
+              <img src="/msti-logo.jpg" alt="MSTI Maritime Academy" className="h-8 w-auto object-contain" />
             </div>
             <div>
               <h1 className="text-sm sm:text-base font-bold text-white">

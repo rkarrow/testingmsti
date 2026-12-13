@@ -57,8 +57,8 @@ export default function OnboardPortalAuth() {
       <header className="border-b border-navy-800/80 bg-navy-900/60 backdrop-blur-md">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-blue-500/20">
-              <FiAnchor className="text-white text-xl" />
+            <div className="bg-white px-2.5 py-1 rounded-xl shadow-lg flex items-center justify-center">
+              <img src="/msti-logo.jpg" alt="MSTI Maritime Academy" className="h-8 w-auto object-contain" />
             </div>
             <div>
               <h1 className="text-base sm:text-lg font-bold tracking-tight text-white">

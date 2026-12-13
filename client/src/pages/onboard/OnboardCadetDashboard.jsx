@@ -208,8 +208,8 @@ export default function OnboardCadetDashboard() {
       <header className="border-b border-navy-800 bg-navy-900/80 backdrop-blur-md sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-600/20">
-              <FiAnchor className="text-white text-lg" />
+            <div className="bg-white px-2.5 py-1 rounded-xl shadow-lg flex items-center justify-center">
+              <img src="/msti-logo.jpg" alt="MSTI Maritime Academy" className="h-8 w-auto object-contain" />
             </div>
             <div>
               <h1 className="text-sm sm:text-base font-bold text-white leading-tight">
