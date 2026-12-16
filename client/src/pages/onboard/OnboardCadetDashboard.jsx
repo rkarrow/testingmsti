@@ -13,6 +13,13 @@ import {
   FiBookOpen,
   FiAlertCircle,
 } from 'react-icons/fi'
+import {
+  normalizeProgramme,
+  getProgrammeLabel,
+  getProgrammeShort,
+  getBatchOptions,
+  isBatchValidForProgramme,
+} from './cadetProgrammes'
 
 const emptyPlacement = {
   vesselName: '',
@@ -80,10 +87,11 @@ export default function OnboardCadetDashboard() {
   }, [])
 
   const syncFromCadet = (c) => {
+    const prog = normalizeProgramme(c.stream)
     setCadet(c)
     setProfileForm({
       fullName: c.fullName || '',
-      stream: c.stream || 'Deck',
+      stream: prog,
       studentId: c.studentId || '',
       cdcNumber: c.cdcNumber || '',
       personalDetails: {
@@ -109,13 +117,13 @@ export default function OnboardCadetDashboard() {
     setP1Form({
       ...emptyPlacement,
       ...(c.placement1 || {}),
-      rank: c.placement1?.rank || `${c.stream || 'Deck'} Cadet`,
+      rank: c.placement1?.rank || `${getProgrammeShort(c.stream)} Cadet`,
       status: c.placement1?.status && c.placement1.status !== 'Not Started' ? c.placement1.status : 'Onboard',
     })
     setP2Form({
       ...emptyPlacement,
       ...(c.placement2 || {}),
-      rank: c.placement2?.rank || `${c.stream || 'Deck'} Cadet`,
+      rank: c.placement2?.rank || `${getProgrammeShort(c.stream)} Cadet`,
       status: c.placement2?.status && c.placement2.status !== 'Not Started' ? c.placement2.status : 'Confirmed',
     })
   }
@@ -216,7 +224,7 @@ export default function OnboardCadetDashboard() {
                 MSTI Cadet Onboard Portal
               </h1>
               <p className="text-[11px] text-navy-400">
-                {cadet?.fullName} • {cadet?.stream} Cadet
+                {cadet?.fullName} • {getProgrammeLabel(cadet?.stream)}{cadet?.trainingDetails?.batchNumber ? ` • ${cadet.trainingDetails.batchNumber}` : ''}
               </p>
             </div>
           </div>
@@ -332,8 +340,8 @@ export default function OnboardCadetDashboard() {
                 </p>
               </div>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-500/15 text-blue-300 border border-blue-500/30 self-start">
-                {profileForm.stream === 'Deck' ? <FiCompass size={13} /> : <FiSettings size={13} />}
-                {profileForm.stream} Cadet
+                {normalizeProgramme(profileForm.stream) === 'NOC' ? <FiCompass size={13} /> : <FiSettings size={13} />}
+                {getProgrammeLabel(profileForm.stream)}
               </span>
             </div>
 
@@ -350,14 +358,26 @@ export default function OnboardCadetDashboard() {
                 />
               </div>
               <div>
-                <label className="block text-xs text-navy-300 mb-1">Stream *</label>
+                <label className="block text-xs text-navy-300 mb-1">Cadet Programme *</label>
                 <select
                   value={profileForm.stream}
-                  onChange={(e) => setProfileForm({ ...profileForm, stream: e.target.value })}
+                  onChange={(e) => {
+                    const nextProg = e.target.value
+                    setProfileForm({
+                      ...profileForm,
+                      stream: nextProg,
+                      trainingDetails: {
+                        ...profileForm.trainingDetails,
+                        batchNumber: isBatchValidForProgramme(profileForm.trainingDetails.batchNumber, nextProg)
+                          ? profileForm.trainingDetails.batchNumber
+                          : '',
+                      },
+                    })
+                  }}
                   className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500"
                 >
-                  <option value="Deck">Deck Cadet</option>
-                  <option value="Engine">Engine Cadet</option>
+                  <option value="NOC">Navigation Officer Cadets (NOC)</option>
+                  <option value="EOC">Engineering Officer Cadets (EOC)</option>
                 </select>
               </div>
               <div>
@@ -402,6 +422,8 @@ export default function OnboardCadetDashboard() {
                   <label className="block text-xs text-navy-300 mb-1">Date of Birth</label>
                   <input
                     type="date"
+                    style={{ colorScheme: 'dark' }}
+                    onClick={(e) => e.currentTarget.showPicker?.()}
                     value={profileForm.personalDetails.dateOfBirth}
                     onChange={(e) =>
                       setProfileForm({
@@ -409,7 +431,7 @@ export default function OnboardCadetDashboard() {
                         personalDetails: { ...profileForm.personalDetails, dateOfBirth: e.target.value },
                       })
                     }
-                    className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500"
+                    className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500 cursor-pointer"
                   />
                 </div>
                 <div>
@@ -493,9 +515,11 @@ export default function OnboardCadetDashboard() {
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs text-navy-300 mb-1">Batch / Intake</label>
-                  <input
-                    type="text"
+                  <label className="block text-xs text-navy-300 mb-1">
+                    Batch Number * ({normalizeProgramme(profileForm.stream) === 'NOC' ? 'NOC: 1–50' : 'EOC: 1–30'})
+                  </label>
+                  <select
+                    required
                     value={profileForm.trainingDetails.batchNumber}
                     onChange={(e) =>
                       setProfileForm({
@@ -503,9 +527,15 @@ export default function OnboardCadetDashboard() {
                         trainingDetails: { ...profileForm.trainingDetails, batchNumber: e.target.value },
                       })
                     }
-                    placeholder="e.g., Batch 42"
                     className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500"
-                  />
+                  >
+                    <option value="">Select Batch Number</option>
+                    {getBatchOptions(profileForm.stream).map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-xs text-navy-300 mb-1">Intake Year</label>
@@ -526,6 +556,8 @@ export default function OnboardCadetDashboard() {
                   <label className="block text-xs text-navy-300 mb-1">Pre-Sea Training Completion</label>
                   <input
                     type="date"
+                    style={{ colorScheme: 'dark' }}
+                    onClick={(e) => e.currentTarget.showPicker?.()}
                     value={profileForm.trainingDetails.preSeaCompletionDate}
                     onChange={(e) =>
                       setProfileForm({
@@ -533,13 +565,15 @@ export default function OnboardCadetDashboard() {
                         trainingDetails: { ...profileForm.trainingDetails, preSeaCompletionDate: e.target.value },
                       })
                     }
-                    className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500"
+                    className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500 cursor-pointer"
                   />
                 </div>
                 <div>
                   <label className="block text-xs text-navy-300 mb-1">Medical Fitness Valid Until</label>
                   <input
                     type="date"
+                    style={{ colorScheme: 'dark' }}
+                    onClick={(e) => e.currentTarget.showPicker?.()}
                     value={profileForm.trainingDetails.medicalFitnessValidUntil}
                     onChange={(e) =>
                       setProfileForm({
@@ -547,13 +581,15 @@ export default function OnboardCadetDashboard() {
                         trainingDetails: { ...profileForm.trainingDetails, medicalFitnessValidUntil: e.target.value },
                       })
                     }
-                    className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500"
+                    className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500 cursor-pointer"
                   />
                 </div>
                 <div>
                   <label className="block text-xs text-navy-300 mb-1">Passport Expiry Date</label>
                   <input
                     type="date"
+                    style={{ colorScheme: 'dark' }}
+                    onClick={(e) => e.currentTarget.showPicker?.()}
                     value={profileForm.trainingDetails.passportExpiry}
                     onChange={(e) =>
                       setProfileForm({
@@ -561,10 +597,26 @@ export default function OnboardCadetDashboard() {
                         trainingDetails: { ...profileForm.trainingDetails, passportExpiry: e.target.value },
                       })
                     }
-                    className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500"
+                    className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500 cursor-pointer"
                   />
                 </div>
-                <div className="flex items-center pt-5">
+                <div>
+                  <label className="block text-xs text-navy-300 mb-1">CDC Expiry Date</label>
+                  <input
+                    type="date"
+                    style={{ colorScheme: 'dark' }}
+                    onClick={(e) => e.currentTarget.showPicker?.()}
+                    value={profileForm.trainingDetails.cdcExpiry}
+                    onChange={(e) =>
+                      setProfileForm({
+                        ...profileForm,
+                        trainingDetails: { ...profileForm.trainingDetails, cdcExpiry: e.target.value },
+                      })
+                    }
+                    className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500 cursor-pointer"
+                  />
+                </div>
+                <div className="flex items-center pt-2 sm:col-span-2 lg:col-span-3">
                   <label className="flex items-center gap-2.5 cursor-pointer text-xs text-navy-200">
                     <input
                       type="checkbox"
@@ -758,18 +810,22 @@ function PlacementFormCard({ title, subtitle, form, setForm, onSubmit, saving, v
           <input
             type="date"
             required
+            style={{ colorScheme: 'dark' }}
+            onClick={(e) => e.currentTarget.showPicker?.()}
             value={form.signOnDate}
             onChange={(e) => setForm({ ...form, signOnDate: e.target.value })}
-            className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500"
+            className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500 cursor-pointer"
           />
         </div>
         <div>
           <label className="block text-xs text-navy-300 mb-1">Sign-Off Date (Expected / Actual)</label>
           <input
             type="date"
+            style={{ colorScheme: 'dark' }}
+            onClick={(e) => e.currentTarget.showPicker?.()}
             value={form.signOffDate}
             onChange={(e) => setForm({ ...form, signOffDate: e.target.value })}
-            className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500"
+            className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500 cursor-pointer"
           />
         </div>
       </div>

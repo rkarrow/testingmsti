@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import axios from 'axios'
 import { FiAnchor, FiUser, FiMail, FiLock, FiShield, FiArrowRight, FiCheckCircle, FiCompass, FiSettings } from 'react-icons/fi'
+import { getBatchOptions, isBatchValidForProgramme } from './cadetProgrammes'
 
 export default function OnboardPortalAuth() {
   const navigate = useNavigate()
@@ -13,7 +14,8 @@ export default function OnboardPortalAuth() {
     fullName: '',
     email: '',
     password: '',
-    stream: 'Deck',
+    stream: 'NOC',
+    batchNumber: '',
     studentId: '',
     cdcNumber: '',
   })
@@ -109,18 +111,18 @@ export default function OnboardPortalAuth() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
               <div className="p-4 rounded-xl bg-navy-900/70 border border-navy-800 space-y-1.5">
                 <div className="flex items-center gap-2 text-blue-400 font-semibold text-sm">
-                  <FiCompass size={16} /> Deck Cadets
+                  <FiCompass size={16} /> Navigation Officer Cadets (NOC)
                 </div>
                 <p className="text-xs text-navy-400">
-                  Submit pre-sea training details, CDC info, and 1st &amp; 2nd bridge sea-service records.
+                  Batches 1–50 • Submit pre-sea training details, CDC info, and 1st &amp; 2nd sea-service records.
                 </p>
               </div>
               <div className="p-4 rounded-xl bg-navy-900/70 border border-navy-800 space-y-1.5">
                 <div className="flex items-center gap-2 text-amber-400 font-semibold text-sm">
-                  <FiSettings size={16} /> Engine Cadets
+                  <FiSettings size={16} /> Engineering Officer Cadets (EOC)
                 </div>
                 <p className="text-xs text-navy-400">
-                  Manage marine engineering training milestones and onboard ship placements.
+                  Batches 1–30 • Manage marine engineering training milestones and onboard ship placements.
                 </p>
               </div>
             </div>
@@ -198,28 +200,57 @@ export default function OnboardPortalAuth() {
 
                     <div>
                       <label className="block text-xs font-medium text-navy-300 mb-1.5">
-                        Cadet Stream *
+                        Cadet Programme *
                       </label>
-                      <div className="grid grid-cols-2 gap-3">
-                        {['Deck', 'Engine'].map((s) => (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {[
+                          { code: 'NOC', label: 'Navigation Officer (NOC)' },
+                          { code: 'EOC', label: 'Engineering Officer (EOC)' },
+                        ].map((prog) => (
                           <button
-                            key={s}
+                            key={prog.code}
                             type="button"
-                            onClick={() => setForm({ ...form, stream: s })}
-                            className={`py-2.5 px-4 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
-                              form.stream === s
+                            onClick={() =>
+                              setForm({
+                                ...form,
+                                stream: prog.code,
+                                batchNumber: isBatchValidForProgramme(form.batchNumber, prog.code)
+                                  ? form.batchNumber
+                                  : '',
+                              })
+                            }
+                            className={`py-2.5 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                              form.stream === prog.code
                                 ? 'bg-blue-600/20 border-blue-500 text-blue-300'
                                 : 'bg-navy-950 border-navy-800 text-navy-400 hover:border-navy-700'
                             }`}
                           >
-                            {s === 'Deck' ? <FiCompass size={14} /> : <FiSettings size={14} />}
-                            {s} Cadet
+                            {prog.code === 'NOC' ? <FiCompass size={14} /> : <FiSettings size={14} />}
+                            {prog.label}
                           </button>
                         ))}
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-navy-300 mb-1.5">
+                          Batch Number *
+                        </label>
+                        <select
+                          required
+                          value={form.batchNumber}
+                          onChange={(e) => setForm({ ...form, batchNumber: e.target.value })}
+                          className="w-full px-3 py-2.5 bg-navy-950 border border-navy-800 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"
+                        >
+                          <option value="">Select Batch</option>
+                          {getBatchOptions(form.stream).map((b) => (
+                            <option key={b} value={b}>
+                              {b}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                       <div>
                         <label className="block text-xs font-medium text-navy-300 mb-1.5">
                           MSTI Student ID
@@ -228,7 +259,7 @@ export default function OnboardPortalAuth() {
                           type="text"
                           value={form.studentId}
                           onChange={(e) => setForm({ ...form, studentId: e.target.value })}
-                          placeholder="e.g., MSTI/DC/2025/01"
+                          placeholder="e.g., MSTI/NOC/01"
                           className="w-full px-3.5 py-2.5 bg-navy-950 border border-navy-800 rounded-xl text-sm text-white placeholder:text-navy-500 focus:outline-none focus:border-blue-500"
                         />
                       </div>

@@ -17,6 +17,12 @@ import {
   FiDownload,
   FiSave,
 } from 'react-icons/fi'
+import {
+  normalizeProgramme,
+  getProgrammeShort,
+  getBatchOptions,
+  isBatchValidForProgramme,
+} from './cadetProgrammes'
 
 export default function OnboardAdminDashboard() {
   const navigate = useNavigate()
@@ -33,6 +39,7 @@ export default function OnboardAdminDashboard() {
   const [stats, setStats] = useState({ total: 0, deck: 0, engine: 0, placement1Count: 0, placement2Count: 0 })
   const [search, setSearch] = useState('')
   const [streamFilter, setStreamFilter] = useState('')
+  const [batchFilter, setBatchFilter] = useState('')
   const [placementFilter, setPlacementFilter] = useState('')
   const [selectedCadet, setSelectedCadet] = useState(null)
   const [savingCadet, setSavingCadet] = useState(false)
@@ -69,6 +76,7 @@ export default function OnboardAdminDashboard() {
       const params = new URLSearchParams()
       if (search.trim()) params.set('search', search.trim())
       if (streamFilter) params.set('stream', streamFilter)
+      if (batchFilter) params.set('batchNumber', batchFilter)
       if (placementFilter) params.set('placementStatus', placementFilter)
       const res = await axios.get(`/api/onboard/admin/cadets?${params.toString()}`, getAuthHeader())
       setCadets(res.data.cadets || [])
@@ -78,7 +86,7 @@ export default function OnboardAdminDashboard() {
         showToast('error', err.response?.data?.message || 'Failed to load cadet records.')
       }
     }
-  }, [search, streamFilter, placementFilter, getAuthHeader])
+  }, [search, streamFilter, batchFilter, placementFilter, getAuthHeader])
 
   const fetchStaffList = useCallback(async () => {
     try {
@@ -164,19 +172,19 @@ export default function OnboardAdminDashboard() {
 
   const exportCsv = () => {
     const headers = [
-      'Full Name', 'Stream', 'Email', 'Student ID', 'CDC No', 'Phone', 'Batch',
+      'Full Name', 'Programme', 'Batch', 'Email', 'Student ID', 'CDC No', 'Phone',
       'P1 Vessel', 'P1 Company', 'P1 Sign-On', 'P1 Status',
       'P2 Vessel', 'P2 Company', 'P2 Sign-On', 'P2 Status',
     ]
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`
     const rows = cadets.map((c) => [
       c.fullName,
-      c.stream,
+      getProgrammeShort(c.stream),
+      c.trainingDetails?.batchNumber,
       c.email,
       c.studentId,
       c.cdcNumber,
       c.personalDetails?.phone,
-      c.trainingDetails?.batchNumber,
       c.placement1?.vesselName,
       c.placement1?.shippingCompany,
       c.placement1?.signOnDate,
@@ -356,8 +364,8 @@ export default function OnboardAdminDashboard() {
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
               {[
                 { label: 'Total Cadets', val: stats.total, color: 'text-white' },
-                { label: 'Deck Cadets', val: stats.deck, color: 'text-blue-400' },
-                { label: 'Engine Cadets', val: stats.engine, color: 'text-amber-400' },
+                { label: 'NOC (Navigation)', val: stats.deck, color: 'text-blue-400' },
+                { label: 'EOC (Engineering)', val: stats.engine, color: 'text-amber-400' },
                 { label: '1st Placement', val: stats.placement1Count, color: 'text-emerald-400' },
                 { label: '2nd Placement', val: stats.placement2Count, color: 'text-cyan-400' },
               ].map((s, idx) => (
@@ -383,12 +391,30 @@ export default function OnboardAdminDashboard() {
                 </div>
                 <select
                   value={streamFilter}
-                  onChange={(e) => setStreamFilter(e.target.value)}
+                  onChange={(e) => {
+                    const nextProg = e.target.value
+                    setStreamFilter(nextProg)
+                    if (nextProg && !isBatchValidForProgramme(batchFilter, nextProg)) {
+                      setBatchFilter('')
+                    }
+                  }}
                   className="px-3 py-2 bg-navy-950 border border-navy-800 rounded-lg text-xs sm:text-sm text-white focus:outline-none focus:border-blue-500"
                 >
-                  <option value="">All Streams</option>
-                  <option value="Deck">Deck Cadets</option>
-                  <option value="Engine">Engine Cadets</option>
+                  <option value="">All Programmes</option>
+                  <option value="NOC">Navigation Officer (NOC)</option>
+                  <option value="EOC">Engineering Officer (EOC)</option>
+                </select>
+                <select
+                  value={batchFilter}
+                  onChange={(e) => setBatchFilter(e.target.value)}
+                  className="px-3 py-2 bg-navy-950 border border-navy-800 rounded-lg text-xs sm:text-sm text-white focus:outline-none focus:border-blue-500"
+                >
+                  <option value="">All Batches</option>
+                  {getBatchOptions(streamFilter || 'NOC').map((b) => (
+                    <option key={b} value={b}>
+                      {b}
+                    </option>
+                  ))}
                 </select>
                 <select
                   value={placementFilter}
@@ -416,7 +442,7 @@ export default function OnboardAdminDashboard() {
                   <thead className="bg-navy-950/80 border-b border-navy-800 text-navy-400 text-[11px] uppercase tracking-wider">
                     <tr>
                       <th className="px-4 py-3">Cadet</th>
-                      <th className="px-4 py-3">Stream</th>
+                      <th className="px-4 py-3">Programme &amp; Batch</th>
                       <th className="px-4 py-3">CDC / ID</th>
                       <th className="px-4 py-3">1st Placement</th>
                       <th className="px-4 py-3">2nd Placement</th>
@@ -440,13 +466,16 @@ export default function OnboardAdminDashboard() {
                           <td className="px-4 py-3">
                             <span
                               className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                                c.stream === 'Deck'
+                                normalizeProgramme(c.stream) === 'NOC'
                                   ? 'bg-blue-500/15 text-blue-300 border border-blue-500/30'
                                   : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
                               }`}
                             >
-                              {c.stream}
+                              {getProgrammeShort(c.stream)}
                             </span>
+                            <div className="text-[11px] text-navy-300 mt-1">
+                              {c.trainingDetails?.batchNumber || 'No Batch'}
+                            </div>
                           </td>
                           <td className="px-4 py-3 text-xs text-navy-300">
                             <div>CDC: {c.cdcNumber || '—'}</div>
@@ -590,7 +619,7 @@ export default function OnboardAdminDashboard() {
               <div>
                 <h3 className="text-lg font-bold text-white">{selectedCadet.fullName}</h3>
                 <p className="text-xs text-navy-400">
-                  {selectedCadet.stream} Cadet • {selectedCadet.email}
+                  {getProgrammeShort(selectedCadet.stream)} Cadet{selectedCadet.trainingDetails?.batchNumber ? ` • ${selectedCadet.trainingDetails.batchNumber}` : ''} • {selectedCadet.email}
                 </p>
               </div>
               <button
@@ -646,6 +675,50 @@ export default function OnboardAdminDashboard() {
                 />
               </div>
               <div>
+                <label className="block text-navy-400 mb-1">Programme</label>
+                <select
+                  disabled={!canEdit}
+                  value={normalizeProgramme(selectedCadet.stream)}
+                  onChange={(e) => {
+                    const nextProg = e.target.value
+                    const currBatch = selectedCadet.trainingDetails?.batchNumber || ''
+                    setSelectedCadet({
+                      ...selectedCadet,
+                      stream: nextProg,
+                      trainingDetails: {
+                        ...selectedCadet.trainingDetails,
+                        batchNumber: isBatchValidForProgramme(currBatch, nextProg) ? currBatch : '',
+                      },
+                    })
+                  }}
+                  className="w-full px-3 py-2 bg-navy-950 border border-navy-800 rounded-lg text-white disabled:opacity-60"
+                >
+                  <option value="NOC">Navigation Officer (NOC)</option>
+                  <option value="EOC">Engineering Officer (EOC)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-navy-400 mb-1">Batch Number</label>
+                <select
+                  disabled={!canEdit}
+                  value={selectedCadet.trainingDetails?.batchNumber || ''}
+                  onChange={(e) =>
+                    setSelectedCadet({
+                      ...selectedCadet,
+                      trainingDetails: { ...selectedCadet.trainingDetails, batchNumber: e.target.value },
+                    })
+                  }
+                  className="w-full px-3 py-2 bg-navy-950 border border-navy-800 rounded-lg text-white disabled:opacity-60"
+                >
+                  <option value="">Select Batch</option>
+                  {getBatchOptions(selectedCadet.stream).map((b) => (
+                    <option key={b} value={b}>
+                      {b}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
                 <label className="block text-navy-400 mb-1">NIC / Passport</label>
                 <input
                   disabled={!canEdit}
@@ -654,20 +727,6 @@ export default function OnboardAdminDashboard() {
                     setSelectedCadet({
                       ...selectedCadet,
                       personalDetails: { ...selectedCadet.personalDetails, nicOrPassport: e.target.value },
-                    })
-                  }
-                  className="w-full px-3 py-2 bg-navy-950 border border-navy-800 rounded-lg text-white disabled:opacity-60"
-                />
-              </div>
-              <div>
-                <label className="block text-navy-400 mb-1">Batch</label>
-                <input
-                  disabled={!canEdit}
-                  value={selectedCadet.trainingDetails?.batchNumber || ''}
-                  onChange={(e) =>
-                    setSelectedCadet({
-                      ...selectedCadet,
-                      trainingDetails: { ...selectedCadet.trainingDetails, batchNumber: e.target.value },
                     })
                   }
                   className="w-full px-3 py-2 bg-navy-950 border border-navy-800 rounded-lg text-white disabled:opacity-60"
@@ -753,6 +812,8 @@ export default function OnboardAdminDashboard() {
                       <input
                         type="date"
                         disabled={!canEdit}
+                        style={{ colorScheme: 'dark' }}
+                        onClick={(e) => canEdit && e.currentTarget.showPicker?.()}
                         value={p.signOnDate || ''}
                         onChange={(e) =>
                           setSelectedCadet({
@@ -760,7 +821,7 @@ export default function OnboardAdminDashboard() {
                             [pKey]: { ...p, signOnDate: e.target.value },
                           })
                         }
-                        className="w-full px-3 py-2 bg-navy-900 border border-navy-800 rounded-lg text-white disabled:opacity-60"
+                        className="w-full px-3 py-2 bg-navy-900 border border-navy-800 rounded-lg text-white disabled:opacity-60 cursor-pointer"
                       />
                     </div>
                     <div>
@@ -768,6 +829,8 @@ export default function OnboardAdminDashboard() {
                       <input
                         type="date"
                         disabled={!canEdit}
+                        style={{ colorScheme: 'dark' }}
+                        onClick={(e) => canEdit && e.currentTarget.showPicker?.()}
                         value={p.signOffDate || ''}
                         onChange={(e) =>
                           setSelectedCadet({
@@ -775,7 +838,7 @@ export default function OnboardAdminDashboard() {
                             [pKey]: { ...p, signOffDate: e.target.value },
                           })
                         }
-                        className="w-full px-3 py-2 bg-navy-900 border border-navy-800 rounded-lg text-white disabled:opacity-60"
+                        className="w-full px-3 py-2 bg-navy-900 border border-navy-800 rounded-lg text-white disabled:opacity-60 cursor-pointer"
                       />
                     </div>
                     <div>

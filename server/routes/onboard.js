@@ -31,17 +31,17 @@ const sanitizeStaff = (staffDoc) => {
 // @route   POST /api/onboard/cadet/register
 router.post('/cadet/register', async (req, res) => {
   try {
-    const { fullName, email, password, stream, studentId, cdcNumber } = req.body;
+    const { fullName, email, password, stream, studentId, cdcNumber, batchNumber } = req.body;
 
     if (!fullName || !email || !password || !stream) {
       return res.status(400).json({
         success: false,
-        message: 'Full name, email, password, and stream (Deck/Engine) are required.',
+        message: 'Full name, email, password, and programme (NOC/EOC) are required.',
       });
     }
 
-    if (!['Deck', 'Engine'].includes(stream)) {
-      return res.status(400).json({ success: false, message: 'Stream must be Deck or Engine.' });
+    if (!['Deck', 'Engine', 'NOC', 'EOC'].includes(stream)) {
+      return res.status(400).json({ success: false, message: 'Programme must be NOC or EOC.' });
     }
 
     if (password.length < 6) {
@@ -61,6 +61,9 @@ router.post('/cadet/register', async (req, res) => {
       stream,
       studentId: studentId ? studentId.trim() : '',
       cdcNumber: cdcNumber ? cdcNumber.trim() : '',
+      trainingDetails: {
+        batchNumber: batchNumber ? String(batchNumber).trim() : '',
+      },
     });
 
     const token = signToken(cadet._id, 'cadet');
@@ -119,7 +122,7 @@ router.put('/cadet/profile', protectCadet, async (req, res) => {
     }
 
     if (fullName) cadet.fullName = fullName.trim();
-    if (stream && ['Deck', 'Engine'].includes(stream)) cadet.stream = stream;
+    if (stream && ['Deck', 'Engine', 'NOC', 'EOC'].includes(stream)) cadet.stream = stream;
     if (studentId !== undefined) cadet.studentId = String(studentId).trim();
     if (cdcNumber !== undefined) cadet.cdcNumber = String(cdcNumber).trim();
 
@@ -355,11 +358,17 @@ router.get('/staff/me', protectStaff, async (req, res) => {
 // @route   GET /api/onboard/admin/cadets
 router.get('/admin/cadets', protectStaff, requireStaffPermission('viewRecords'), async (req, res) => {
   try {
-    const { stream, search, placementStatus } = req.query;
+    const { stream, batchNumber, search, placementStatus } = req.query;
     const query = {};
 
-    if (stream && ['Deck', 'Engine'].includes(stream)) {
-      query.stream = stream;
+    if (stream === 'NOC' || stream === 'Deck') {
+      query.stream = { $in: ['NOC', 'Deck'] };
+    } else if (stream === 'EOC' || stream === 'Engine') {
+      query.stream = { $in: ['EOC', 'Engine'] };
+    }
+
+    if (batchNumber && batchNumber.trim()) {
+      query['trainingDetails.batchNumber'] = batchNumber.trim();
     }
 
     if (search && search.trim()) {
@@ -391,8 +400,8 @@ router.get('/admin/cadets', protectStaff, requireStaffPermission('viewRecords'),
     const allCadets = await Cadet.find({}).select('stream placement1.isRecorded placement1.status placement2.isRecorded placement2.status');
     const stats = {
       total: allCadets.length,
-      deck: allCadets.filter((c) => c.stream === 'Deck').length,
-      engine: allCadets.filter((c) => c.stream === 'Engine').length,
+      deck: allCadets.filter((c) => c.stream === 'Deck' || c.stream === 'NOC').length,
+      engine: allCadets.filter((c) => c.stream === 'Engine' || c.stream === 'EOC').length,
       placement1Count: allCadets.filter((c) => c.placement1?.isRecorded).length,
       placement2Count: allCadets.filter((c) => c.placement2?.isRecorded).length,
     };
@@ -438,7 +447,7 @@ router.put('/admin/cadets/:id', protectStaff, requireStaffPermission('editRecord
     } = req.body;
 
     if (fullName) cadet.fullName = fullName.trim();
-    if (stream && ['Deck', 'Engine'].includes(stream)) cadet.stream = stream;
+    if (stream && ['Deck', 'Engine', 'NOC', 'EOC'].includes(stream)) cadet.stream = stream;
     if (studentId !== undefined) cadet.studentId = String(studentId).trim();
     if (cdcNumber !== undefined) cadet.cdcNumber = String(cdcNumber).trim();
     if (adminNotes !== undefined) cadet.adminNotes = String(adminNotes).trim();

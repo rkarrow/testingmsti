@@ -33,7 +33,7 @@ const cadetSchema = new mongoose.Schema(
     password: { type: String, required: true },
     stream: {
       type: String,
-      enum: ['Deck', 'Engine'],
+      enum: ['Deck', 'Engine', 'NOC', 'EOC'],
       required: true,
     },
     studentId: { type: String, trim: true, default: '' },
