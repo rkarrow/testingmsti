@@ -183,7 +183,7 @@ export default function OnboardPortalAuth() {
                   <>
                     <div>
                       <label className="block text-xs font-medium text-navy-300 mb-1.5">
-                        Full Name *
+                        Full Name * <span className="text-[10px] text-amber-400">(CAPITAL LETTERS ONLY)</span>
                       </label>
                       <div className="relative">
                         <FiUser className="absolute left-3.5 top-3 text-navy-500" size={15} />
@@ -191,9 +191,9 @@ export default function OnboardPortalAuth() {
                           type="text"
                           required
                           value={form.fullName}
-                          onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-                          placeholder="e.g., Kasun Perera"
-                          className="w-full pl-10 pr-4 py-2.5 bg-navy-950 border border-navy-800 rounded-xl text-sm text-white placeholder:text-navy-500 focus:outline-none focus:border-blue-500"
+                          onChange={(e) => setForm({ ...form, fullName: e.target.value.toUpperCase() })}
+                          placeholder="e.g., KASUN PERERA"
+                          className="w-full pl-10 pr-4 py-2.5 bg-navy-950 border border-navy-800 rounded-xl text-sm text-white uppercase placeholder:text-navy-500 focus:outline-none focus:border-blue-500"
                         />
                       </div>
                     </div>

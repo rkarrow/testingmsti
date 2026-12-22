@@ -55,7 +55,7 @@ router.post('/cadet/register', async (req, res) => {
     }
 
     const cadet = await Cadet.create({
-      fullName: fullName.trim(),
+      fullName: fullName.trim().toUpperCase(),
       email: normalizedEmail,
       password,
       stream,
@@ -121,7 +121,7 @@ router.put('/cadet/profile', protectCadet, async (req, res) => {
       return res.status(404).json({ success: false, message: 'Cadet not found.' });
     }
 
-    if (fullName) cadet.fullName = fullName.trim();
+    if (fullName) cadet.fullName = fullName.trim().toUpperCase();
     if (stream && ['Deck', 'Engine', 'NOC', 'EOC'].includes(stream)) cadet.stream = stream;
     if (studentId !== undefined) cadet.studentId = String(studentId).trim();
     if (cdcNumber !== undefined) cadet.cdcNumber = String(cdcNumber).trim();
@@ -265,6 +265,68 @@ router.put('/cadet/placement2', protectCadet, async (req, res) => {
   }
 });
 
+// @route   PUT /api/onboard/cadet/placement3
+router.put('/cadet/placement3', protectCadet, async (req, res) => {
+  try {
+    const cadet = await Cadet.findById(req.cadet._id);
+    if (!cadet) {
+      return res.status(404).json({ success: false, message: 'Cadet not found.' });
+    }
+
+    if (!cadet.placement2 || !cadet.placement2.isRecorded) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please record your Second Onboard Placement before adding your Third Placement.',
+      });
+    }
+
+    const {
+      vesselName,
+      imoNumber,
+      vesselType,
+      shippingCompany,
+      manningAgent,
+      rank,
+      joiningPort,
+      signOnDate,
+      signOffDate,
+      status,
+      remarks,
+    } = req.body;
+
+    if (!vesselName || !shippingCompany || !signOnDate) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vessel name, shipping company, and sign-on/joining date are required for Placement 3.',
+      });
+    }
+
+    cadet.placement3 = {
+      ...cadet.placement3.toObject(),
+      isRecorded: true,
+      isConfirmed: true,
+      vesselName: vesselName.trim(),
+      imoNumber: imoNumber ? imoNumber.trim() : '',
+      vesselType: vesselType ? vesselType.trim() : '',
+      shippingCompany: shippingCompany.trim(),
+      manningAgent: manningAgent ? manningAgent.trim() : '',
+      rank: rank ? rank.trim() : `${cadet.stream} Cadet`,
+      joiningPort: joiningPort ? joiningPort.trim() : '',
+      signOnDate,
+      signOffDate: signOffDate || '',
+      status: ['Not Started', 'Confirmed', 'Onboard', 'Completed'].includes(status) ? status : 'Confirmed',
+      remarks: remarks ? remarks.trim() : '',
+      updatedAt: new Date(),
+    };
+
+    await cadet.save();
+    res.json({ success: true, message: 'Third onboard placement saved.', cadet: sanitizeCadet(cadet) });
+  } catch (error) {
+    console.error('Placement 3 update error:', error);
+    res.status(500).json({ success: false, message: 'Failed to save third placement.' });
+  }
+});
+
 // ==========================================
 // 3. STAFF ADMIN AUTHENTICATION
 // ==========================================
@@ -383,6 +445,8 @@ router.get('/admin/cadets', protectStaff, requireStaffPermission('viewRecords'),
         { 'placement1.shippingCompany': rx },
         { 'placement2.vesselName': rx },
         { 'placement2.shippingCompany': rx },
+        { 'placement3.vesselName': rx },
+        { 'placement3.shippingCompany': rx },
       ];
     }
 
@@ -390,6 +454,8 @@ router.get('/admin/cadets', protectStaff, requireStaffPermission('viewRecords'),
       query['placement1.isRecorded'] = true;
     } else if (placementStatus === 'p2_recorded') {
       query['placement2.isRecorded'] = true;
+    } else if (placementStatus === 'p3_recorded') {
+      query['placement3.isRecorded'] = true;
     } else if (placementStatus === 'unplaced') {
       query['placement1.isRecorded'] = { $ne: true };
     }
@@ -397,13 +463,14 @@ router.get('/admin/cadets', protectStaff, requireStaffPermission('viewRecords'),
     const cadets = await Cadet.find(query).select('-password').sort({ updatedAt: -1 });
 
     // Overall stats across all cadets
-    const allCadets = await Cadet.find({}).select('stream placement1.isRecorded placement1.status placement2.isRecorded placement2.status');
+    const allCadets = await Cadet.find({}).select('stream placement1.isRecorded placement2.isRecorded placement3.isRecorded');
     const stats = {
       total: allCadets.length,
       deck: allCadets.filter((c) => c.stream === 'Deck' || c.stream === 'NOC').length,
       engine: allCadets.filter((c) => c.stream === 'Engine' || c.stream === 'EOC').length,
       placement1Count: allCadets.filter((c) => c.placement1?.isRecorded).length,
       placement2Count: allCadets.filter((c) => c.placement2?.isRecorded).length,
+      placement3Count: allCadets.filter((c) => c.placement3?.isRecorded).length,
     };
 
     res.json({ success: true, cadets, stats });
@@ -443,10 +510,11 @@ router.put('/admin/cadets/:id', protectStaff, requireStaffPermission('editRecord
       trainingDetails,
       placement1,
       placement2,
+      placement3,
       adminNotes,
     } = req.body;
 
-    if (fullName) cadet.fullName = fullName.trim();
+    if (fullName) cadet.fullName = fullName.trim().toUpperCase();
     if (stream && ['Deck', 'Engine', 'NOC', 'EOC'].includes(stream)) cadet.stream = stream;
     if (studentId !== undefined) cadet.studentId = String(studentId).trim();
     if (cdcNumber !== undefined) cadet.cdcNumber = String(cdcNumber).trim();
@@ -463,6 +531,9 @@ router.put('/admin/cadets/:id', protectStaff, requireStaffPermission('editRecord
     }
     if (placement2 && typeof placement2 === 'object') {
       cadet.placement2 = { ...cadet.placement2.toObject(), ...placement2, updatedAt: new Date() };
+    }
+    if (placement3 && typeof placement3 === 'object') {
+      cadet.placement3 = { ...cadet.placement3.toObject(), ...placement3, updatedAt: new Date() };
     }
 
     await cadet.save();

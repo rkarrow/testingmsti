@@ -16,13 +16,16 @@ import {
   FiAlertCircle,
   FiDownload,
   FiSave,
+  FiClock,
 } from 'react-icons/fi'
 import {
   normalizeProgramme,
   getProgrammeShort,
   getBatchOptions,
   isBatchValidForProgramme,
+  calculateDateDuration,
 } from './cadetProgrammes'
+import { BirthdayDropdown, TrainingPeriodCard } from './OnboardFormHelpers'
 
 export default function OnboardAdminDashboard() {
   const navigate = useNavigate()
@@ -36,7 +39,7 @@ export default function OnboardAdminDashboard() {
 
   // Cadet records state
   const [cadets, setCadets] = useState([])
-  const [stats, setStats] = useState({ total: 0, deck: 0, engine: 0, placement1Count: 0, placement2Count: 0 })
+  const [stats, setStats] = useState({ total: 0, deck: 0, engine: 0, placement1Count: 0, placement2Count: 0, placement3Count: 0 })
   const [search, setSearch] = useState('')
   const [streamFilter, setStreamFilter] = useState('')
   const [batchFilter, setBatchFilter] = useState('')
@@ -173,27 +176,48 @@ export default function OnboardAdminDashboard() {
   const exportCsv = () => {
     const headers = [
       'Full Name', 'Programme', 'Batch', 'Email', 'Student ID', 'CDC No', 'Phone',
-      'P1 Vessel', 'P1 Company', 'P1 Sign-On', 'P1 Status',
-      'P2 Vessel', 'P2 Company', 'P2 Sign-On', 'P2 Status',
+      'Phase 1 Start', 'CoC Date', 'Total Course Duration',
+      'P1 Vessel', 'P1 Company', 'P1 Sign-On', 'P1 Sign-Off', 'P1 Duration', 'P1 Status',
+      'P2 Vessel', 'P2 Company', 'P2 Sign-On', 'P2 Sign-Off', 'P2 Duration', 'P2 Status',
+      'P3 Vessel', 'P3 Company', 'P3 Sign-On', 'P3 Sign-Off', 'P3 Duration', 'P3 Status',
     ]
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`
-    const rows = cadets.map((c) => [
-      c.fullName,
-      getProgrammeShort(c.stream),
-      c.trainingDetails?.batchNumber,
-      c.email,
-      c.studentId,
-      c.cdcNumber,
-      c.personalDetails?.phone,
-      c.placement1?.vesselName,
-      c.placement1?.shippingCompany,
-      c.placement1?.signOnDate,
-      c.placement1?.isRecorded ? c.placement1?.status : 'Not Recorded',
-      c.placement2?.vesselName,
-      c.placement2?.shippingCompany,
-      c.placement2?.signOnDate,
-      c.placement2?.isRecorded ? c.placement2?.status : 'Not Recorded',
-    ].map(esc).join(','))
+    const rows = cadets.map((c) => {
+      const courseDur = calculateDateDuration(c.trainingDetails?.phase1?.commencedDate, c.trainingDetails?.cocAcquiredDate)?.formatted || ''
+      const p1Dur = calculateDateDuration(c.placement1?.signOnDate, c.placement1?.signOffDate)?.formatted || ''
+      const p2Dur = calculateDateDuration(c.placement2?.signOnDate, c.placement2?.signOffDate)?.formatted || ''
+      const p3Dur = calculateDateDuration(c.placement3?.signOnDate, c.placement3?.signOffDate)?.formatted || ''
+      return [
+        c.fullName,
+        getProgrammeShort(c.stream),
+        c.trainingDetails?.batchNumber,
+        c.email,
+        c.studentId,
+        c.cdcNumber,
+        c.personalDetails?.phone,
+        c.trainingDetails?.phase1?.commencedDate,
+        c.trainingDetails?.cocAcquiredDate,
+        courseDur,
+        c.placement1?.vesselName,
+        c.placement1?.shippingCompany,
+        c.placement1?.signOnDate,
+        c.placement1?.signOffDate,
+        p1Dur,
+        c.placement1?.isRecorded ? c.placement1?.status : 'Not Recorded',
+        c.placement2?.vesselName,
+        c.placement2?.shippingCompany,
+        c.placement2?.signOnDate,
+        c.placement2?.signOffDate,
+        p2Dur,
+        c.placement2?.isRecorded ? c.placement2?.status : 'Not Recorded',
+        c.placement3?.vesselName,
+        c.placement3?.shippingCompany,
+        c.placement3?.signOnDate,
+        c.placement3?.signOffDate,
+        p3Dur,
+        c.placement3?.isRecorded ? c.placement3?.status : 'Not Recorded',
+      ].map(esc).join(',')
+    })
     const csv = [headers.map(esc).join(','), ...rows].join('\n')
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
@@ -361,13 +385,14 @@ export default function OnboardAdminDashboard() {
         {activeTab === 'cadets' && canView && (
           <div className="space-y-6">
             {/* Stats */}
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
               {[
                 { label: 'Total Cadets', val: stats.total, color: 'text-white' },
                 { label: 'NOC (Navigation)', val: stats.deck, color: 'text-blue-400' },
                 { label: 'EOC (Engineering)', val: stats.engine, color: 'text-amber-400' },
                 { label: '1st Placement', val: stats.placement1Count, color: 'text-emerald-400' },
                 { label: '2nd Placement', val: stats.placement2Count, color: 'text-cyan-400' },
+                { label: '3rd Placement', val: stats.placement3Count || 0, color: 'text-purple-400' },
               ].map((s, idx) => (
                 <div key={idx} className="p-4 rounded-xl bg-navy-900/80 border border-navy-800">
                   <p className="text-[11px] text-navy-400 uppercase tracking-wider">{s.label}</p>
@@ -424,6 +449,7 @@ export default function OnboardAdminDashboard() {
                   <option value="">All Placements</option>
                   <option value="p1_recorded">1st Placement Recorded</option>
                   <option value="p2_recorded">2nd Placement Recorded</option>
+                  <option value="p3_recorded">3rd Placement Recorded</option>
                   <option value="unplaced">No Placement Yet</option>
                 </select>
               </div>
@@ -446,13 +472,14 @@ export default function OnboardAdminDashboard() {
                       <th className="px-4 py-3">CDC / ID</th>
                       <th className="px-4 py-3">1st Placement</th>
                       <th className="px-4 py-3">2nd Placement</th>
+                      <th className="px-4 py-3">3rd Placement</th>
                       <th className="px-4 py-3 text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-navy-800/70">
                     {cadets.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="px-4 py-8 text-center text-navy-400 text-xs">
+                        <td colSpan={7} className="px-4 py-8 text-center text-navy-400 text-xs">
                           No cadet records found.
                         </td>
                       </tr>
@@ -503,6 +530,18 @@ export default function OnboardAdminDashboard() {
                               </div>
                             ) : (
                               <span className="text-navy-500">Not recorded</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-xs">
+                            {c.placement3?.isRecorded ? (
+                              <div>
+                                <div className="text-white font-medium">{c.placement3.vesselName}</div>
+                                <div className="text-[11px] text-purple-400">
+                                  {c.placement3.status} • {c.placement3.shippingCompany}
+                                </div>
+                              </div>
+                            ) : (
+                              <span className="text-navy-500">—</span>
                             )}
                           </td>
                           <td className="px-4 py-3 text-right">
@@ -634,12 +673,12 @@ export default function OnboardAdminDashboard() {
             {/* Identity & Personal */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div>
-                <label className="block text-navy-400 mb-1">Full Name</label>
+                <label className="block text-navy-400 mb-1">Full Name (CAPITAL LETTERS)</label>
                 <input
                   disabled={!canEdit}
                   value={selectedCadet.fullName || ''}
-                  onChange={(e) => setSelectedCadet({ ...selectedCadet, fullName: e.target.value })}
-                  className="w-full px-3 py-2 bg-navy-950 border border-navy-800 rounded-lg text-white disabled:opacity-60"
+                  onChange={(e) => setSelectedCadet({ ...selectedCadet, fullName: e.target.value.toUpperCase() })}
+                  className="w-full px-3 py-2 bg-navy-950 border border-navy-800 rounded-lg text-white uppercase disabled:opacity-60"
                 />
               </div>
               <div>
@@ -732,17 +771,151 @@ export default function OnboardAdminDashboard() {
                   className="w-full px-3 py-2 bg-navy-950 border border-navy-800 rounded-lg text-white disabled:opacity-60"
                 />
               </div>
+              <div className="sm:col-span-2">
+                <label className="block text-navy-400 mb-1">Birthday (Date of Birth)</label>
+                <BirthdayDropdown
+                  disabled={!canEdit}
+                  value={selectedCadet.personalDetails?.dateOfBirth || ''}
+                  onChange={(val) =>
+                    setSelectedCadet({
+                      ...selectedCadet,
+                      personalDetails: { ...selectedCadet.personalDetails, dateOfBirth: val },
+                    })
+                  }
+                />
+              </div>
             </div>
 
-            {/* Placement 1 & Placement 2 */}
-            {['placement1', 'placement2'].map((pKey, idx) => {
+            {/* Training Phases & Industrial Training */}
+            <div className="p-4 rounded-xl bg-navy-950/70 border border-navy-800 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                  Phases, Industrial Training &amp; CoC
+                </h4>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                  <FiClock size={11} />
+                  {calculateDateDuration(
+                    selectedCadet.trainingDetails?.phase1?.commencedDate,
+                    selectedCadet.trainingDetails?.cocAcquiredDate
+                  )?.formatted || 'Total Course Duration: Auto-calculated'}
+                </span>
+              </div>
+
+              <TrainingPeriodCard
+                title="Phase 1 (Both Engineering & Navigation)"
+                disabled={!canEdit}
+                value={selectedCadet.trainingDetails?.phase1}
+                onChange={(val) =>
+                  setSelectedCadet({
+                    ...selectedCadet,
+                    trainingDetails: { ...selectedCadet.trainingDetails, phase1: val },
+                  })
+                }
+              />
+
+              {normalizeProgramme(selectedCadet.stream) === 'EOC' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <TrainingPeriodCard
+                    title="CDL Industrial Training"
+                    showDuration
+                    disabled={!canEdit}
+                    value={selectedCadet.trainingDetails?.cdlTraining}
+                    onChange={(val) =>
+                      setSelectedCadet({
+                        ...selectedCadet,
+                        trainingDetails: { ...selectedCadet.trainingDetails, cdlTraining: val },
+                      })
+                    }
+                  />
+                  <TrainingPeriodCard
+                    title="CGR Industrial Training"
+                    showDuration
+                    disabled={!canEdit}
+                    value={selectedCadet.trainingDetails?.cgrTraining}
+                    onChange={(val) =>
+                      setSelectedCadet({
+                        ...selectedCadet,
+                        trainingDetails: { ...selectedCadet.trainingDetails, cgrTraining: val },
+                      })
+                    }
+                  />
+                  <TrainingPeriodCard
+                    title="Port Authority Industrial Training"
+                    showDuration
+                    disabled={!canEdit}
+                    value={selectedCadet.trainingDetails?.portAuthorityTraining}
+                    onChange={(val) =>
+                      setSelectedCadet({
+                        ...selectedCadet,
+                        trainingDetails: { ...selectedCadet.trainingDetails, portAuthorityTraining: val },
+                      })
+                    }
+                  />
+                  <TrainingPeriodCard
+                    title="Phase 4 (Engineering Cadets)"
+                    disabled={!canEdit}
+                    value={selectedCadet.trainingDetails?.phase4}
+                    onChange={(val) =>
+                      setSelectedCadet({
+                        ...selectedCadet,
+                        trainingDetails: { ...selectedCadet.trainingDetails, phase4: val },
+                      })
+                    }
+                  />
+                </div>
+              ) : (
+                <TrainingPeriodCard
+                  title="Phase 3 (Navigation Cadets)"
+                  disabled={!canEdit}
+                  value={selectedCadet.trainingDetails?.phase3}
+                  onChange={(val) =>
+                    setSelectedCadet({
+                      ...selectedCadet,
+                      trainingDetails: { ...selectedCadet.trainingDetails, phase3: val },
+                    })
+                  }
+                />
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block text-navy-400 mb-1">CoC Acquired Date</label>
+                  <input
+                    type="date"
+                    disabled={!canEdit}
+                    style={{ colorScheme: 'dark' }}
+                    onClick={(e) => canEdit && e.currentTarget.showPicker?.()}
+                    value={selectedCadet.trainingDetails?.cocAcquiredDate || ''}
+                    onChange={(e) =>
+                      setSelectedCadet({
+                        ...selectedCadet,
+                        trainingDetails: { ...selectedCadet.trainingDetails, cocAcquiredDate: e.target.value },
+                      })
+                    }
+                    className="w-full px-3 py-2 bg-navy-900 border border-navy-800 rounded-lg text-white disabled:opacity-60 cursor-pointer"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Placement 1, Placement 2 & Placement 3 */}
+            {['placement1', 'placement2', 'placement3'].map((pKey, idx) => {
               const p = selectedCadet[pKey] || {}
+              const pDur = calculateDateDuration(p.signOnDate, p.signOffDate)
+              const titles = ['1st Onboard Placement', '2nd Onboard Placement', '3rd Onboard Placement']
               return (
                 <div key={pKey} className="p-4 rounded-xl bg-navy-950/70 border border-navy-800 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-blue-400">
-                      {idx === 0 ? '1st Onboard Placement' : '2nd Onboard Placement'}
-                    </h4>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-blue-400">
+                        {titles[idx]}
+                      </h4>
+                      {pDur && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/15 text-blue-300 border border-blue-500/30">
+                          <FiClock size={10} /> {pDur.formatted}
+                        </span>
+                      )}
+                    </div>
                     <label className="flex items-center gap-2 text-xs text-emerald-300 cursor-pointer">
                       <input
                         type="checkbox"

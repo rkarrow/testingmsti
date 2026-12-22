@@ -12,6 +12,7 @@ import {
   FiSettings,
   FiBookOpen,
   FiAlertCircle,
+  FiClock,
 } from 'react-icons/fi'
 import {
   normalizeProgramme,
@@ -19,7 +20,11 @@ import {
   getProgrammeShort,
   getBatchOptions,
   isBatchValidForProgramme,
+  calculateDateDuration,
 } from './cadetProgrammes'
+import { BirthdayDropdown, TrainingPeriodCard } from './OnboardFormHelpers'
+
+const emptyPeriod = { commencedDate: '', completionDate: '' }
 
 const emptyPlacement = {
   vesselName: '',
@@ -70,11 +75,19 @@ export default function OnboardCadetDashboard() {
       passportExpiry: '',
       cdcExpiry: '',
       trainingNotes: '',
+      phase1: { ...emptyPeriod },
+      phase3: { ...emptyPeriod },
+      phase4: { ...emptyPeriod },
+      cdlTraining: { ...emptyPeriod },
+      cgrTraining: { ...emptyPeriod },
+      portAuthorityTraining: { ...emptyPeriod },
+      cocAcquiredDate: '',
     },
   })
 
   const [p1Form, setP1Form] = useState({ ...emptyPlacement })
   const [p2Form, setP2Form] = useState({ ...emptyPlacement, status: 'Confirmed' })
+  const [p3Form, setP3Form] = useState({ ...emptyPlacement, status: 'Confirmed' })
 
   const showToast = (type, text) => {
     setToast({ type, text })
@@ -112,6 +125,13 @@ export default function OnboardCadetDashboard() {
         passportExpiry: c.trainingDetails?.passportExpiry || '',
         cdcExpiry: c.trainingDetails?.cdcExpiry || '',
         trainingNotes: c.trainingDetails?.trainingNotes || '',
+        phase1: { ...emptyPeriod, ...(c.trainingDetails?.phase1 || {}) },
+        phase3: { ...emptyPeriod, ...(c.trainingDetails?.phase3 || {}) },
+        phase4: { ...emptyPeriod, ...(c.trainingDetails?.phase4 || {}) },
+        cdlTraining: { ...emptyPeriod, ...(c.trainingDetails?.cdlTraining || {}) },
+        cgrTraining: { ...emptyPeriod, ...(c.trainingDetails?.cgrTraining || {}) },
+        portAuthorityTraining: { ...emptyPeriod, ...(c.trainingDetails?.portAuthorityTraining || {}) },
+        cocAcquiredDate: c.trainingDetails?.cocAcquiredDate || '',
       },
     })
     setP1Form({
@@ -125,6 +145,12 @@ export default function OnboardCadetDashboard() {
       ...(c.placement2 || {}),
       rank: c.placement2?.rank || `${getProgrammeShort(c.stream)} Cadet`,
       status: c.placement2?.status && c.placement2.status !== 'Not Started' ? c.placement2.status : 'Confirmed',
+    })
+    setP3Form({
+      ...emptyPlacement,
+      ...(c.placement3 || {}),
+      rank: c.placement3?.rank || `${getProgrammeShort(c.stream)} Cadet`,
+      status: c.placement3?.status && c.placement3.status !== 'Not Started' ? c.placement3.status : 'Confirmed',
     })
   }
 
@@ -191,9 +217,23 @@ export default function OnboardCadetDashboard() {
     try {
       const res = await axios.put('/api/onboard/cadet/placement2', p2Form, getAuthHeader())
       syncFromCadet(res.data.cadet)
-      showToast('success', '2nd Onboard Placement saved successfully.')
+      showToast('success', '2nd Onboard Placement saved! You can now add Placement 3 if required.')
     } catch (err) {
       showToast('error', err.response?.data?.message || 'Failed to save 2nd placement.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleSavePlacement3 = async (e) => {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      const res = await axios.put('/api/onboard/cadet/placement3', p3Form, getAuthHeader())
+      syncFromCadet(res.data.cadet)
+      showToast('success', '3rd Onboard Placement saved successfully.')
+    } catch (err) {
+      showToast('error', err.response?.data?.message || 'Failed to save 3rd placement.')
     } finally {
       setSaving(false)
     }
@@ -209,6 +249,12 @@ export default function OnboardCadetDashboard() {
 
   const p1Recorded = !!cadet?.placement1?.isRecorded
   const p2Recorded = !!cadet?.placement2?.isRecorded
+  const p3Recorded = !!cadet?.placement3?.isRecorded
+  const currentProg = normalizeProgramme(profileForm.stream)
+  const totalCourseDuration = calculateDateDuration(
+    profileForm.trainingDetails?.phase1?.commencedDate,
+    profileForm.trainingDetails?.cocAcquiredDate
+  )
 
   return (
     <div className="min-h-screen bg-navy-950 text-white flex flex-col">
@@ -255,7 +301,7 @@ export default function OnboardCadetDashboard() {
         )}
 
         {/* Progress Overview Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div
             onClick={() => setActiveTab('profile')}
             className={`cursor-pointer p-4 rounded-xl border transition-all ${
@@ -268,9 +314,9 @@ export default function OnboardCadetDashboard() {
               <span className="text-xs font-semibold text-blue-400 uppercase tracking-wider">Step 1</span>
               <FiUser className="text-blue-400" size={16} />
             </div>
-            <h3 className="text-sm font-bold text-white">Personal &amp; Training Details</h3>
+            <h3 className="text-sm font-bold text-white">Personal &amp; Training</h3>
             <p className="text-xs text-navy-400 mt-1">
-              {cadet?.personalDetails?.phone ? 'Profile updated' : 'Complete your personal & pre-sea details'}
+              {cadet?.personalDetails?.phone ? 'Profile updated' : 'Complete personal & phase details'}
             </p>
           </div>
 
@@ -294,7 +340,7 @@ export default function OnboardCadetDashboard() {
             <p className="text-xs text-navy-400 mt-1">
               {p1Recorded
                 ? `${cadet.placement1.vesselName} (${cadet.placement1.status})`
-                : 'Record your first vessel assignment'}
+                : 'Record your first vessel'}
             </p>
           </div>
 
@@ -319,10 +365,38 @@ export default function OnboardCadetDashboard() {
             <h3 className="text-sm font-bold text-white">2nd Onboard Placement</h3>
             <p className="text-xs text-navy-400 mt-1">
               {!p1Recorded
-                ? 'Locked until 1st placement is recorded'
+                ? 'Locked until 1st placement'
                 : p2Recorded
                 ? `${cadet.placement2.vesselName} (${cadet.placement2.status})`
-                : 'Unlocked — Add once 2nd placement is confirmed'}
+                : 'Unlocked — Add 2nd vessel'}
+            </p>
+          </div>
+
+          <div
+            onClick={() => setActiveTab('placement3')}
+            className={`cursor-pointer p-4 rounded-xl border transition-all ${
+              activeTab === 'placement3'
+                ? 'bg-blue-600/15 border-blue-500/50'
+                : 'bg-navy-900/70 border-navy-800 hover:border-navy-700'
+            }`}
+          >
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-xs font-semibold text-purple-400 uppercase tracking-wider">Step 4</span>
+              {!p2Recorded ? (
+                <FiLock className="text-navy-500" size={16} />
+              ) : p3Recorded ? (
+                <FiCheckCircle className="text-emerald-400" size={16} />
+              ) : (
+                <FiAnchor className="text-purple-400" size={16} />
+              )}
+            </div>
+            <h3 className="text-sm font-bold text-white">3rd Onboard Placement</h3>
+            <p className="text-xs text-navy-400 mt-1">
+              {!p2Recorded
+                ? 'Locked until 2nd placement'
+                : p3Recorded
+                ? `${cadet.placement3.vesselName} (${cadet.placement3.status})`
+                : 'Unlocked — Add 3rd ship if needed'}
             </p>
           </div>
         </div>
@@ -348,13 +422,15 @@ export default function OnboardCadetDashboard() {
             {/* Identity */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
-                <label className="block text-xs text-navy-300 mb-1">Full Name *</label>
+                <label className="block text-xs text-navy-300 mb-1">
+                  Full Name * <span className="text-[10px] text-amber-400">(CAPITAL LETTERS ONLY)</span>
+                </label>
                 <input
                   type="text"
                   required
                   value={profileForm.fullName}
-                  onChange={(e) => setProfileForm({ ...profileForm, fullName: e.target.value })}
-                  className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500"
+                  onChange={(e) => setProfileForm({ ...profileForm, fullName: e.target.value.toUpperCase() })}
+                  className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-sm text-white uppercase focus:outline-none focus:border-blue-500"
                 />
               </div>
               <div>
@@ -419,19 +495,15 @@ export default function OnboardCadetDashboard() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-navy-300 mb-1">Date of Birth</label>
-                  <input
-                    type="date"
-                    style={{ colorScheme: 'dark' }}
-                    onClick={(e) => e.currentTarget.showPicker?.()}
+                  <label className="block text-xs text-navy-300 mb-1">Birthday (Date of Birth)</label>
+                  <BirthdayDropdown
                     value={profileForm.personalDetails.dateOfBirth}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setProfileForm({
                         ...profileForm,
-                        personalDetails: { ...profileForm.personalDetails, dateOfBirth: e.target.value },
+                        personalDetails: { ...profileForm.personalDetails, dateOfBirth: val },
                       })
                     }
-                    className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500 cursor-pointer"
                   />
                 </div>
                 <div>
@@ -633,6 +705,128 @@ export default function OnboardCadetDashboard() {
                   </label>
                 </div>
               </div>
+
+              {/* Phase & Industrial Training Dates */}
+              <div className="space-y-3 pt-3 border-t border-navy-800/80">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-blue-400">
+                    {currentProg === 'EOC'
+                      ? 'Engineering Officer Cadet (EOC) — Phases & Industrial Training'
+                      : 'Navigation Officer Cadet (NOC) — Phases & CoC'}
+                  </h4>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                    <FiClock size={12} />
+                    {totalCourseDuration
+                      ? `Total Course Duration: ${totalCourseDuration.formatted}`
+                      : 'Total Course Duration: Auto-calculated (CoC Date − Phase 1 Start)'}
+                  </span>
+                </div>
+
+                {/* Phase 1 (Both EOC & NOC) */}
+                <TrainingPeriodCard
+                  title="Phase 1 (Both Engineering & Navigation)"
+                  value={profileForm.trainingDetails.phase1}
+                  onChange={(val) =>
+                    setProfileForm({
+                      ...profileForm,
+                      trainingDetails: { ...profileForm.trainingDetails, phase1: val },
+                    })
+                  }
+                />
+
+                {/* EOC Specific: CDL, CGR, Port Authority, Phase 4 */}
+                {currentProg === 'EOC' && (
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                    <TrainingPeriodCard
+                      title="CDL Industrial Training"
+                      showDuration
+                      value={profileForm.trainingDetails.cdlTraining}
+                      onChange={(val) =>
+                        setProfileForm({
+                          ...profileForm,
+                          trainingDetails: { ...profileForm.trainingDetails, cdlTraining: val },
+                        })
+                      }
+                    />
+                    <TrainingPeriodCard
+                      title="CGR Industrial Training"
+                      showDuration
+                      value={profileForm.trainingDetails.cgrTraining}
+                      onChange={(val) =>
+                        setProfileForm({
+                          ...profileForm,
+                          trainingDetails: { ...profileForm.trainingDetails, cgrTraining: val },
+                        })
+                      }
+                    />
+                    <TrainingPeriodCard
+                      title="Port Authority Industrial Training"
+                      showDuration
+                      value={profileForm.trainingDetails.portAuthorityTraining}
+                      onChange={(val) =>
+                        setProfileForm({
+                          ...profileForm,
+                          trainingDetails: { ...profileForm.trainingDetails, portAuthorityTraining: val },
+                        })
+                      }
+                    />
+                    <TrainingPeriodCard
+                      title="Phase 4 (Engineering Cadets)"
+                      value={profileForm.trainingDetails.phase4}
+                      onChange={(val) =>
+                        setProfileForm({
+                          ...profileForm,
+                          trainingDetails: { ...profileForm.trainingDetails, phase4: val },
+                        })
+                      }
+                    />
+                  </div>
+                )}
+
+                {/* NOC Specific: Phase 3 */}
+                {currentProg === 'NOC' && (
+                  <TrainingPeriodCard
+                    title="Phase 3 (Navigation Cadets)"
+                    value={profileForm.trainingDetails.phase3}
+                    onChange={(val) =>
+                      setProfileForm({
+                        ...profileForm,
+                        trainingDetails: { ...profileForm.trainingDetails, phase3: val },
+                      })
+                    }
+                  />
+                )}
+
+                {/* CoC Acquired Date */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                  <div>
+                    <label className="block text-xs text-navy-300 mb-1">CoC Acquired Date</label>
+                    <input
+                      type="date"
+                      style={{ colorScheme: 'dark' }}
+                      onClick={(e) => e.currentTarget.showPicker?.()}
+                      value={profileForm.trainingDetails.cocAcquiredDate}
+                      onChange={(e) =>
+                        setProfileForm({
+                          ...profileForm,
+                          trainingDetails: { ...profileForm.trainingDetails, cocAcquiredDate: e.target.value },
+                        })
+                      }
+                      className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500 cursor-pointer"
+                    />
+                  </div>
+                  <div className="flex items-end">
+                    <div className="w-full p-2.5 rounded-lg bg-navy-950/70 border border-navy-800 text-xs text-navy-300">
+                      <span className="text-navy-400">Total Course Duration: </span>
+                      <span className="font-semibold text-cyan-300">
+                        {totalCourseDuration
+                          ? totalCourseDuration.formatted
+                          : 'Set Phase 1 Commenced Date & CoC Acquired Date'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
               <div>
                 <label className="block text-xs text-navy-300 mb-1">Additional Training / CoC Notes</label>
                 <textarea
@@ -710,12 +904,47 @@ export default function OnboardCadetDashboard() {
             />
           )
         )}
+
+        {/* TAB 4: PLACEMENT 3 */}
+        {activeTab === 'placement3' && (
+          !p2Recorded ? (
+            <div className="bg-navy-900/80 border border-navy-800 rounded-2xl p-8 text-center space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-navy-800 border border-navy-700 flex items-center justify-center mx-auto text-purple-400">
+                <FiLock size={24} />
+              </div>
+              <h2 className="text-lg font-bold text-white">3rd Onboard Placement is Locked</h2>
+              <p className="text-xs sm:text-sm text-navy-300 max-w-md mx-auto">
+                Please record your <strong>2nd Onboard Placement</strong> first. Cadets who join a 3rd ship to complete
+                their sea time can record it here once the 2nd placement is saved.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveTab(p1Recorded ? 'placement2' : 'placement1')}
+                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold"
+              >
+                Go to {p1Recorded ? '2nd' : '1st'} Onboard Placement
+              </button>
+            </div>
+          ) : (
+            <PlacementFormCard
+              title="3rd Onboard Placement"
+              subtitle="Add your third vessel placement details to complete your sea-time requirement."
+              form={p3Form}
+              setForm={setP3Form}
+              onSubmit={handleSavePlacement3}
+              saving={saving}
+              verified={!!cadet?.placement3?.verifiedByStaff}
+              buttonLabel="Save 3rd Onboard Placement"
+            />
+          )
+        )}
       </main>
     </div>
   )
 }
 
 function PlacementFormCard({ title, subtitle, form, setForm, onSubmit, saving, verified, buttonLabel }) {
+  const duration = calculateDateDuration(form.signOnDate, form.signOffDate)
   return (
     <form onSubmit={onSubmit} className="bg-navy-900/80 border border-navy-800 rounded-2xl p-6 space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-navy-800">
@@ -725,11 +954,17 @@ function PlacementFormCard({ title, subtitle, form, setForm, onSubmit, saving, v
           </h2>
           <p className="text-xs text-navy-400">{subtitle}</p>
         </div>
-        {verified && (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 self-start">
-            <FiCheckCircle size={13} /> Verified by MSTI Staff
+        <div className="flex flex-wrap items-center gap-2 self-start">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-500/15 text-blue-300 border border-blue-500/30">
+            <FiClock size={12} />
+            {duration ? `Duration: ${duration.formatted}` : 'Duration: Auto-calculated'}
           </span>
-        )}
+          {verified && (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              <FiCheckCircle size={13} /> Verified by MSTI Staff
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

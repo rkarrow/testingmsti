@@ -26,9 +26,17 @@ const placementSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const periodSchema = new mongoose.Schema(
+  {
+    commencedDate: { type: String, trim: true, default: '' },
+    completionDate: { type: String, trim: true, default: '' },
+  },
+  { _id: false }
+);
+
 const cadetSchema = new mongoose.Schema(
   {
-    fullName: { type: String, required: true, trim: true },
+    fullName: { type: String, required: true, trim: true, uppercase: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     password: { type: String, required: true },
     stream: {
@@ -60,11 +68,19 @@ const cadetSchema = new mongoose.Schema(
       passportExpiry: { type: String, trim: true, default: '' },
       cdcExpiry: { type: String, trim: true, default: '' },
       trainingNotes: { type: String, trim: true, default: '' },
+      phase1: { type: periodSchema, default: () => ({}) },
+      phase3: { type: periodSchema, default: () => ({}) },
+      phase4: { type: periodSchema, default: () => ({}) },
+      cdlTraining: { type: periodSchema, default: () => ({}) },
+      cgrTraining: { type: periodSchema, default: () => ({}) },
+      portAuthorityTraining: { type: periodSchema, default: () => ({}) },
+      cocAcquiredDate: { type: String, trim: true, default: '' },
     },
 
     // Onboard Placements
     placement1: { type: placementSchema, default: () => ({}) },
     placement2: { type: placementSchema, default: () => ({}) },
+    placement3: { type: placementSchema, default: () => ({}) },
 
     adminNotes: { type: String, trim: true, default: '' },
   },
