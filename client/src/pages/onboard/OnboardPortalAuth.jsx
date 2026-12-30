@@ -16,8 +16,6 @@ export default function OnboardPortalAuth() {
     password: '',
     stream: 'NOC',
     batchNumber: '',
-    studentId: '',
-    cdcNumber: '',
   })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -232,49 +230,23 @@ export default function OnboardPortalAuth() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div>
-                        <label className="block text-xs font-medium text-navy-300 mb-1.5">
-                          Batch Number *
-                        </label>
-                        <select
-                          required
-                          value={form.batchNumber}
-                          onChange={(e) => setForm({ ...form, batchNumber: e.target.value })}
-                          className="w-full px-3 py-2.5 bg-navy-950 border border-navy-800 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"
-                        >
-                          <option value="">Select Batch</option>
-                          {getBatchOptions(form.stream).map((b) => (
-                            <option key={b} value={b}>
-                              {b}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-xs font-medium text-navy-300 mb-1.5">
-                          MSTI Student ID
-                        </label>
-                        <input
-                          type="text"
-                          value={form.studentId}
-                          onChange={(e) => setForm({ ...form, studentId: e.target.value })}
-                          placeholder="e.g., MSTI/NOC/01"
-                          className="w-full px-3.5 py-2.5 bg-navy-950 border border-navy-800 rounded-xl text-sm text-white placeholder:text-navy-500 focus:outline-none focus:border-blue-500"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-medium text-navy-300 mb-1.5">
-                          CDC Number
-                        </label>
-                        <input
-                          type="text"
-                          value={form.cdcNumber}
-                          onChange={(e) => setForm({ ...form, cdcNumber: e.target.value })}
-                          placeholder="Optional"
-                          className="w-full px-3.5 py-2.5 bg-navy-950 border border-navy-800 rounded-xl text-sm text-white placeholder:text-navy-500 focus:outline-none focus:border-blue-500"
-                        />
-                      </div>
+                    <div>
+                      <label className="block text-xs font-medium text-navy-300 mb-1.5">
+                        Batch Number *
+                      </label>
+                      <select
+                        required
+                        value={form.batchNumber}
+                        onChange={(e) => setForm({ ...form, batchNumber: e.target.value })}
+                        className="w-full px-3.5 py-2.5 bg-navy-950 border border-navy-800 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"
+                      >
+                        <option value="">Select Batch</option>
+                        {getBatchOptions(form.stream).map((b) => (
+                          <option key={b} value={b}>
+                            {b}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   </>
                 )}

@@ -58,7 +58,8 @@ export default function OnboardCadetDashboard() {
     studentId: '',
     cdcNumber: '',
     personalDetails: {
-      nicOrPassport: '',
+      nicNumber: '',
+      passportNumber: '',
       dateOfBirth: '',
       phone: '',
       whatsapp: '',
@@ -108,7 +109,8 @@ export default function OnboardCadetDashboard() {
       studentId: c.studentId || '',
       cdcNumber: c.cdcNumber || '',
       personalDetails: {
-        nicOrPassport: c.personalDetails?.nicOrPassport || '',
+        nicNumber: c.personalDetails?.nicNumber || c.personalDetails?.nicOrPassport || '',
+        passportNumber: c.personalDetails?.passportNumber || '',
         dateOfBirth: c.personalDetails?.dateOfBirth || '',
         phone: c.personalDetails?.phone || '',
         whatsapp: c.personalDetails?.whatsapp || '',
@@ -481,16 +483,32 @@ export default function OnboardCadetDashboard() {
               <h3 className="text-xs font-bold uppercase tracking-wider text-blue-400">Personal Details</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs text-navy-300 mb-1">NIC / Passport Number</label>
+                  <label className="block text-xs text-navy-300 mb-1">NIC Number</label>
                   <input
                     type="text"
-                    value={profileForm.personalDetails.nicOrPassport}
+                    value={profileForm.personalDetails.nicNumber}
                     onChange={(e) =>
                       setProfileForm({
                         ...profileForm,
-                        personalDetails: { ...profileForm.personalDetails, nicOrPassport: e.target.value },
+                        personalDetails: { ...profileForm.personalDetails, nicNumber: e.target.value },
                       })
                     }
+                    placeholder="e.g., 200414003328"
+                    className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-navy-300 mb-1">Passport Number</label>
+                  <input
+                    type="text"
+                    value={profileForm.personalDetails.passportNumber}
+                    onChange={(e) =>
+                      setProfileForm({
+                        ...profileForm,
+                        personalDetails: { ...profileForm.personalDetails, passportNumber: e.target.value },
+                      })
+                    }
+                    placeholder="e.g., N1234567"
                     className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500"
                   />
                 </div>

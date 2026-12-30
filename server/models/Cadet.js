@@ -49,6 +49,8 @@ const cadetSchema = new mongoose.Schema(
 
     // Personal Details
     personalDetails: {
+      nicNumber: { type: String, trim: true, default: '' },
+      passportNumber: { type: String, trim: true, default: '' },
       nicOrPassport: { type: String, trim: true, default: '' },
       dateOfBirth: { type: String, trim: true, default: '' },
       phone: { type: String, trim: true, default: '' },

@@ -175,7 +175,7 @@ export default function OnboardAdminDashboard() {
 
   const exportCsv = () => {
     const headers = [
-      'Full Name', 'Programme', 'Batch', 'Email', 'Student ID', 'CDC No', 'Phone',
+      'Full Name', 'Programme', 'Batch', 'Email', 'Student ID', 'CDC No', 'NIC Number', 'Passport Number', 'Phone',
       'Phase 1 Start', 'CoC Date', 'Total Course Duration',
       'P1 Vessel', 'P1 Company', 'P1 Sign-On', 'P1 Sign-Off', 'P1 Duration', 'P1 Status',
       'P2 Vessel', 'P2 Company', 'P2 Sign-On', 'P2 Sign-Off', 'P2 Duration', 'P2 Status',
@@ -194,6 +194,8 @@ export default function OnboardAdminDashboard() {
         c.email,
         c.studentId,
         c.cdcNumber,
+        c.personalDetails?.nicNumber || c.personalDetails?.nicOrPassport || '',
+        c.personalDetails?.passportNumber || '',
         c.personalDetails?.phone,
         c.trainingDetails?.phase1?.commencedDate,
         c.trainingDetails?.cocAcquiredDate,
@@ -758,14 +760,28 @@ export default function OnboardAdminDashboard() {
                 </select>
               </div>
               <div>
-                <label className="block text-navy-400 mb-1">NIC / Passport</label>
+                <label className="block text-navy-400 mb-1">NIC Number</label>
                 <input
                   disabled={!canEdit}
-                  value={selectedCadet.personalDetails?.nicOrPassport || ''}
+                  value={selectedCadet.personalDetails?.nicNumber ?? selectedCadet.personalDetails?.nicOrPassport ?? ''}
                   onChange={(e) =>
                     setSelectedCadet({
                       ...selectedCadet,
-                      personalDetails: { ...selectedCadet.personalDetails, nicOrPassport: e.target.value },
+                      personalDetails: { ...selectedCadet.personalDetails, nicNumber: e.target.value },
+                    })
+                  }
+                  className="w-full px-3 py-2 bg-navy-950 border border-navy-800 rounded-lg text-white disabled:opacity-60"
+                />
+              </div>
+              <div>
+                <label className="block text-navy-400 mb-1">Passport Number</label>
+                <input
+                  disabled={!canEdit}
+                  value={selectedCadet.personalDetails?.passportNumber || ''}
+                  onChange={(e) =>
+                    setSelectedCadet({
+                      ...selectedCadet,
+                      personalDetails: { ...selectedCadet.personalDetails, passportNumber: e.target.value },
                     })
                   }
                   className="w-full px-3 py-2 bg-navy-950 border border-navy-800 rounded-lg text-white disabled:opacity-60"
