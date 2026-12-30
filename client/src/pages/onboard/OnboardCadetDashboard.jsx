@@ -13,7 +13,10 @@ import {
   FiBookOpen,
   FiAlertCircle,
   FiClock,
+  FiMessageSquare,
+  FiSend,
 } from 'react-icons/fi'
+import { FaWhatsapp } from 'react-icons/fa'
 import {
   normalizeProgramme,
   getProgrammeLabel,
@@ -23,6 +26,26 @@ import {
   calculateDateDuration,
 } from './cadetProgrammes'
 import { BirthdayDropdown, TrainingPeriodCard } from './OnboardFormHelpers'
+
+const MSTI_WHATSAPP_NUMBER = '94771216771'
+const MSTI_WHATSAPP_MESSAGE_LINK = 'https://wa.me/message/GIHGHJV4EPBWB1'
+
+const buildWhatsAppTicketUrl = (ticket, cadet) => {
+  const prog = getProgrammeShort(cadet?.stream)
+  const batch = cadet?.trainingDetails?.batchNumber || 'N/A'
+  const firstMsg = ticket?.messages?.[0]?.text || ''
+  const lines = [
+    `*MSTI ONBOARD SUPPORT TICKET*`,
+    `Ticket No: ${ticket?.ticketNumber}`,
+    `Cadet: ${cadet?.fullName || ''} (${prog}, ${batch})`,
+    ticket?.vesselName ? `Vessel: ${ticket.vesselName}` : null,
+    ticket?.currentPortOrPosition ? `Port/Position: ${ticket.currentPortOrPosition}` : null,
+    `Category: ${ticket?.category} | Priority: ${ticket?.priority}`,
+    `Subject: ${ticket?.subject}`,
+    firstMsg ? `Details: ${firstMsg}` : null,
+  ].filter(Boolean)
+  return `https://wa.me/${MSTI_WHATSAPP_NUMBER}?text=${encodeURIComponent(lines.join('\n'))}`
+}
 
 const emptyPeriod = { commencedDate: '', completionDate: '' }
 
@@ -90,6 +113,19 @@ export default function OnboardCadetDashboard() {
   const [p2Form, setP2Form] = useState({ ...emptyPlacement, status: 'Confirmed' })
   const [p3Form, setP3Form] = useState({ ...emptyPlacement, status: 'Confirmed' })
 
+  // Support Tickets state
+  const [tickets, setTickets] = useState([])
+  const [ticketForm, setTicketForm] = useState({
+    subject: '',
+    category: 'Onboard Issue',
+    vesselName: '',
+    currentPortOrPosition: '',
+    priority: 'Normal',
+    message: '',
+  })
+  const [lastCreatedTicket, setLastCreatedTicket] = useState(null)
+  const [replyDrafts, setReplyDrafts] = useState({})
+
   const showToast = (type, text) => {
     setToast({ type, text })
     setTimeout(() => setToast({ type: '', text: '' }), 4500)
@@ -154,7 +190,25 @@ export default function OnboardCadetDashboard() {
       rank: c.placement3?.rank || `${getProgrammeShort(c.stream)} Cadet`,
       status: c.placement3?.status && c.placement3.status !== 'Not Started' ? c.placement3.status : 'Confirmed',
     })
+    const latestVessel =
+      (c.placement3?.isRecorded && c.placement3?.vesselName) ||
+      (c.placement2?.isRecorded && c.placement2?.vesselName) ||
+      (c.placement1?.isRecorded && c.placement1?.vesselName) ||
+      ''
+    setTicketForm((prev) => ({
+      ...prev,
+      vesselName: prev.vesselName || latestVessel,
+    }))
   }
+
+  const fetchTickets = useCallback(async () => {
+    try {
+      const res = await axios.get('/api/onboard/cadet/tickets', getAuthHeader())
+      setTickets(res.data.tickets || [])
+    } catch (err) {
+      // ignore initial error
+    }
+  }, [getAuthHeader])
 
   useEffect(() => {
     const token = localStorage.getItem('onboardCadetToken')
@@ -167,6 +221,7 @@ export default function OnboardCadetDashboard() {
         const res = await axios.get('/api/onboard/cadet/me', getAuthHeader())
         if (res.data?.cadet) {
           syncFromCadet(res.data.cadet)
+          fetchTickets()
         }
       } catch (err) {
         localStorage.removeItem('onboardCadetToken')
@@ -199,6 +254,42 @@ export default function OnboardCadetDashboard() {
     }
   }
 
+  const handleCreateTicket = async (e) => {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      const res = await axios.post('/api/onboard/cadet/tickets', ticketForm, getAuthHeader())
+      const created = res.data.ticket
+      setLastCreatedTicket(created)
+      setTickets((prev) => [created, ...prev])
+      setTicketForm((prev) => ({
+        ...prev,
+        subject: '',
+        currentPortOrPosition: '',
+        priority: 'Normal',
+        message: '',
+      }))
+      showToast('success', `Ticket ${created.ticketNumber} created! Click "Send via WhatsApp" to notify MSTI immediately.`)
+    } catch (err) {
+      showToast('error', err.response?.data?.message || 'Failed to create support ticket.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleTicketReply = async (ticketId) => {
+    const text = (replyDrafts[ticketId] || '').trim()
+    if (!text) return
+    try {
+      const res = await axios.post(`/api/onboard/cadet/tickets/${ticketId}/reply`, { text }, getAuthHeader())
+      setTickets((prev) => prev.map((t) => (t._id === ticketId ? res.data.ticket : t)))
+      setReplyDrafts((prev) => ({ ...prev, [ticketId]: '' }))
+      showToast('success', 'Reply sent.')
+    } catch (err) {
+      showToast('error', err.response?.data?.message || 'Failed to send reply.')
+    }
+  }
+
   const handleSavePlacement1 = async (e) => {
     e.preventDefault()
     setSaving(true)
@@ -210,6 +301,42 @@ export default function OnboardCadetDashboard() {
       showToast('error', err.response?.data?.message || 'Failed to save 1st placement.')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const handleCreateTicket = async (e) => {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      const res = await axios.post('/api/onboard/cadet/tickets', ticketForm, getAuthHeader())
+      const created = res.data.ticket
+      setLastCreatedTicket(created)
+      setTickets((prev) => [created, ...prev])
+      setTicketForm((prev) => ({
+        ...prev,
+        subject: '',
+        currentPortOrPosition: '',
+        priority: 'Normal',
+        message: '',
+      }))
+      showToast('success', `Ticket ${created.ticketNumber} created! Click "Send via WhatsApp" to notify MSTI immediately.`)
+    } catch (err) {
+      showToast('error', err.response?.data?.message || 'Failed to create support ticket.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleTicketReply = async (ticketId) => {
+    const text = (replyDrafts[ticketId] || '').trim()
+    if (!text) return
+    try {
+      const res = await axios.post(`/api/onboard/cadet/tickets/${ticketId}/reply`, { text }, getAuthHeader())
+      setTickets((prev) => prev.map((t) => (t._id === ticketId ? res.data.ticket : t)))
+      setReplyDrafts((prev) => ({ ...prev, [ticketId]: '' }))
+      showToast('success', 'Reply sent.')
+    } catch (err) {
+      showToast('error', err.response?.data?.message || 'Failed to send reply.')
     }
   }
 
@@ -227,6 +354,42 @@ export default function OnboardCadetDashboard() {
     }
   }
 
+  const handleCreateTicket = async (e) => {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      const res = await axios.post('/api/onboard/cadet/tickets', ticketForm, getAuthHeader())
+      const created = res.data.ticket
+      setLastCreatedTicket(created)
+      setTickets((prev) => [created, ...prev])
+      setTicketForm((prev) => ({
+        ...prev,
+        subject: '',
+        currentPortOrPosition: '',
+        priority: 'Normal',
+        message: '',
+      }))
+      showToast('success', `Ticket ${created.ticketNumber} created! Click "Send via WhatsApp" to notify MSTI immediately.`)
+    } catch (err) {
+      showToast('error', err.response?.data?.message || 'Failed to create support ticket.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleTicketReply = async (ticketId) => {
+    const text = (replyDrafts[ticketId] || '').trim()
+    if (!text) return
+    try {
+      const res = await axios.post(`/api/onboard/cadet/tickets/${ticketId}/reply`, { text }, getAuthHeader())
+      setTickets((prev) => prev.map((t) => (t._id === ticketId ? res.data.ticket : t)))
+      setReplyDrafts((prev) => ({ ...prev, [ticketId]: '' }))
+      showToast('success', 'Reply sent.')
+    } catch (err) {
+      showToast('error', err.response?.data?.message || 'Failed to send reply.')
+    }
+  }
+
   const handleSavePlacement3 = async (e) => {
     e.preventDefault()
     setSaving(true)
@@ -238,6 +401,42 @@ export default function OnboardCadetDashboard() {
       showToast('error', err.response?.data?.message || 'Failed to save 3rd placement.')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const handleCreateTicket = async (e) => {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      const res = await axios.post('/api/onboard/cadet/tickets', ticketForm, getAuthHeader())
+      const created = res.data.ticket
+      setLastCreatedTicket(created)
+      setTickets((prev) => [created, ...prev])
+      setTicketForm((prev) => ({
+        ...prev,
+        subject: '',
+        currentPortOrPosition: '',
+        priority: 'Normal',
+        message: '',
+      }))
+      showToast('success', `Ticket ${created.ticketNumber} created! Click "Send via WhatsApp" to notify MSTI immediately.`)
+    } catch (err) {
+      showToast('error', err.response?.data?.message || 'Failed to create support ticket.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleTicketReply = async (ticketId) => {
+    const text = (replyDrafts[ticketId] || '').trim()
+    if (!text) return
+    try {
+      const res = await axios.post(`/api/onboard/cadet/tickets/${ticketId}/reply`, { text }, getAuthHeader())
+      setTickets((prev) => prev.map((t) => (t._id === ticketId ? res.data.ticket : t)))
+      setReplyDrafts((prev) => ({ ...prev, [ticketId]: '' }))
+      showToast('success', 'Reply sent.')
+    } catch (err) {
+      showToast('error', err.response?.data?.message || 'Failed to send reply.')
     }
   }
 
@@ -277,13 +476,23 @@ export default function OnboardCadetDashboard() {
             </div>
           </div>
 
-          <button
-            onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-navy-800 hover:bg-red-500/20 border border-navy-700 hover:border-red-500/40 text-xs font-medium text-navy-200 hover:text-red-300 transition-colors"
-          >
-            <FiLogOut size={14} />
-            Sign Out
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setActiveTab('tickets')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-semibold text-emerald-300 transition-colors"
+            >
+              <FaWhatsapp size={14} />
+              <span className="hidden sm:inline">Ship Support / WhatsApp</span>
+              <span className="sm:hidden">Support</span>
+            </button>
+            <button
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-navy-800 hover:bg-red-500/20 border border-navy-700 hover:border-red-500/40 text-xs font-medium text-navy-200 hover:text-red-300 transition-colors"
+            >
+              <FiLogOut size={14} />
+              Sign Out
+            </button>
+          </div>
         </div>
       </header>
 
@@ -303,7 +512,7 @@ export default function OnboardCadetDashboard() {
         )}
 
         {/* Progress Overview Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           <div
             onClick={() => setActiveTab('profile')}
             className={`cursor-pointer p-4 rounded-xl border transition-all ${
@@ -399,6 +608,26 @@ export default function OnboardCadetDashboard() {
                 : p3Recorded
                 ? `${cadet.placement3.vesselName} (${cadet.placement3.status})`
                 : 'Unlocked — Add 3rd ship if needed'}
+            </p>
+          </div>
+
+          <div
+            onClick={() => setActiveTab('tickets')}
+            className={`cursor-pointer p-4 rounded-xl border transition-all ${
+              activeTab === 'tickets'
+                ? 'bg-emerald-600/15 border-emerald-500/50'
+                : 'bg-navy-900/70 border-navy-800 hover:border-navy-700'
+            }`}
+          >
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-xs font-semibold text-emerald-400 uppercase tracking-wider">Live Support</span>
+              <FaWhatsapp className="text-emerald-400" size={16} />
+            </div>
+            <h3 className="text-sm font-bold text-white">Tickets &amp; WhatsApp</h3>
+            <p className="text-xs text-navy-400 mt-1">
+              {tickets.length > 0
+                ? `${tickets.filter((t) => t.status !== 'Resolved').length} active / ${tickets.length} total`
+                : 'Contact MSTI from ship'}
             </p>
           </div>
         </div>
@@ -955,6 +1184,241 @@ export default function OnboardCadetDashboard() {
               buttonLabel="Save 3rd Onboard Placement"
             />
           )
+        )}
+
+        {/* TAB 5: SUPPORT TICKETS & LIVE WHATSAPP */}
+        {activeTab === 'tickets' && (
+          <div className="space-y-6">
+            {/* Official MSTI WhatsApp Banner */}
+            <div className="p-5 rounded-2xl bg-gradient-to-r from-emerald-950/70 to-navy-900 border border-emerald-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-start gap-3.5">
+                <div className="w-11 h-11 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+                  <FaWhatsapp size={22} />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-white">
+                    MSTI Maritime Academy — Verified Onboard WhatsApp Support
+                  </h2>
+                  <p className="text-xs text-navy-300 mt-0.5">
+                    Raise a tracked support ticket below from your vessel, then send it directly to MSTI Official WhatsApp (+94 77 121 6771) for live communication.
+                  </p>
+                </div>
+              </div>
+              <a
+                href={MSTI_WHATSAPP_MESSAGE_LINK}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0 shadow-lg shadow-emerald-600/20 transition-all"
+              >
+                <FaWhatsapp size={16} /> Open MSTI WhatsApp
+              </a>
+            </div>
+
+            {lastCreatedTicket && (
+              <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="text-xs text-emerald-200">
+                  <strong>Ticket {lastCreatedTicket.ticketNumber}</strong> is now tracked in the portal. Click to notify MSTI on WhatsApp with your ticket details:
+                </div>
+                <a
+                  href={buildWhatsAppTicketUrl(lastCreatedTicket, cadet)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0"
+                >
+                  <FaWhatsapp size={15} /> Send Ticket on WhatsApp
+                </a>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              {/* Raise Ticket Form */}
+              <form
+                onSubmit={handleCreateTicket}
+                className="lg:col-span-5 bg-navy-900/80 border border-navy-800 rounded-2xl p-5 space-y-4 self-start"
+              >
+                <h3 className="text-sm font-bold text-white flex items-center gap-2 pb-3 border-b border-navy-800">
+                  <FiMessageSquare className="text-emerald-400" /> Raise a New Ticket (From Ship)
+                </h3>
+
+                <div className="space-y-3 text-xs">
+                  <div>
+                    <label className="block text-navy-300 mb-1">Subject *</label>
+                    <input
+                      type="text"
+                      required
+                      value={ticketForm.subject}
+                      onChange={(e) => setTicketForm({ ...ticketForm, subject: e.target.value })}
+                      placeholder="e.g., Sign-off letter / Sea-time query"
+                      className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-navy-300 mb-1">Category</label>
+                      <select
+                        value={ticketForm.category}
+                        onChange={(e) => setTicketForm({ ...ticketForm, category: e.target.value })}
+                        className="w-full px-3 py-2 bg-navy-950 border border-navy-800 rounded-lg text-white focus:outline-none focus:border-emerald-500"
+                      >
+                        <option value="Onboard Issue">Onboard Issue</option>
+                        <option value="Sea-Time / Placement">Sea-Time / Placement</option>
+                        <option value="Documentation / CDC">Documentation / CDC</option>
+                        <option value="Emergency">Emergency</option>
+                        <option value="General">General</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-navy-300 mb-1">Priority</label>
+                      <select
+                        value={ticketForm.priority}
+                        onChange={(e) => setTicketForm({ ...ticketForm, priority: e.target.value })}
+                        className="w-full px-3 py-2 bg-navy-950 border border-navy-800 rounded-lg text-white focus:outline-none focus:border-emerald-500"
+                      >
+                        <option value="Normal">Normal</option>
+                        <option value="Urgent">Urgent</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-navy-300 mb-1">Vessel Name</label>
+                      <input
+                        type="text"
+                        value={ticketForm.vesselName}
+                        onChange={(e) => setTicketForm({ ...ticketForm, vesselName: e.target.value })}
+                        placeholder="Current ship"
+                        className="w-full px-3 py-2 bg-navy-950 border border-navy-800 rounded-lg text-white focus:outline-none focus:border-emerald-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-navy-300 mb-1">Current Port / Position</label>
+                      <input
+                        type="text"
+                        value={ticketForm.currentPortOrPosition}
+                        onChange={(e) => setTicketForm({ ...ticketForm, currentPortOrPosition: e.target.value })}
+                        placeholder="e.g., Singapore / At Sea"
+                        className="w-full px-3 py-2 bg-navy-950 border border-navy-800 rounded-lg text-white focus:outline-none focus:border-emerald-500"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-navy-300 mb-1">Message / Issue Details *</label>
+                    <textarea
+                      rows={4}
+                      required
+                      value={ticketForm.message}
+                      onChange={(e) => setTicketForm({ ...ticketForm, message: e.target.value })}
+                      placeholder="Describe your request or issue clearly..."
+                      className="w-full px-3.5 py-2 bg-navy-950 border border-navy-800 rounded-lg text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-2"
+                >
+                  <FiSend size={14} /> {saving ? 'Submitting...' : 'Submit Ticket & Generate WhatsApp Link'}
+                </button>
+              </form>
+
+              {/* Ticket List & Live Status */}
+              <div className="lg:col-span-7 space-y-4">
+                <h3 className="text-sm font-bold text-white">
+                  My Live Support Tickets ({tickets.length})
+                </h3>
+
+                {tickets.length === 0 ? (
+                  <div className="p-8 rounded-2xl bg-navy-900/60 border border-navy-800 text-center text-xs text-navy-400">
+                    No support tickets raised yet. Submit a ticket on the left to track your request and chat with MSTI on WhatsApp.
+                  </div>
+                ) : (
+                  tickets.map((t) => (
+                    <div key={t._id} className="p-5 rounded-2xl bg-navy-900/80 border border-navy-800 space-y-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-navy-800">
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[11px] font-mono font-bold text-blue-400">{t.ticketNumber}</span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                t.status === 'Resolved'
+                                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                                  : t.status === 'In Progress'
+                                  ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                                  : 'bg-blue-500/15 text-blue-300 border border-blue-500/30'
+                              }`}
+                            >
+                              {t.status}
+                            </span>
+                            {t.priority === 'Urgent' && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/15 text-red-300 border border-red-500/30">
+                                Urgent
+                              </span>
+                            )}
+                          </div>
+                          <h4 className="text-sm font-bold text-white mt-1">{t.subject}</h4>
+                          <p className="text-[11px] text-navy-400">
+                            {t.category}
+                            {t.vesselName ? ` • Vessel: ${t.vesselName}` : ''}
+                            {t.currentPortOrPosition ? ` • ${t.currentPortOrPosition}` : ''}
+                          </p>
+                        </div>
+                        <a
+                          href={buildWhatsAppTicketUrl(t, cadet)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-[11px] font-semibold"
+                        >
+                          <FaWhatsapp size={13} /> Chat on WhatsApp
+                        </a>
+                      </div>
+
+                      {/* Messages */}
+                      <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                        {(t.messages || []).map((m, idx) => (
+                          <div
+                            key={idx}
+                            className={`p-2.5 rounded-xl text-xs ${
+                              m.senderRole === 'staff'
+                                ? 'bg-amber-500/10 border border-amber-500/30 text-amber-100'
+                                : 'bg-navy-950 border border-navy-800 text-navy-200'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between text-[10px] text-navy-400 mb-0.5">
+                              <span className="font-semibold text-white">
+                                {m.senderRole === 'staff' ? `MSTI Staff (${m.senderName})` : m.senderName}
+                              </span>
+                              <span>{new Date(m.createdAt).toLocaleString()}</span>
+                            </div>
+                            <p className="whitespace-pre-wrap">{m.text}</p>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Follow-up reply */}
+                      <div className="flex gap-2 pt-1">
+                        <input
+                          type="text"
+                          value={replyDrafts[t._id] || ''}
+                          onChange={(e) => setReplyDrafts({ ...replyDrafts, [t._id]: e.target.value })}
+                          placeholder="Add a follow-up update..."
+                          className="flex-1 px-3 py-2 bg-navy-950 border border-navy-800 rounded-lg text-xs text-white focus:outline-none focus:border-blue-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleTicketReply(t._id)}
+                          className="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold"
+                        >
+                          Reply
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
         )}
       </main>
     </div>

@@ -4,6 +4,7 @@ const router = express.Router();
 
 const Cadet = require('../models/Cadet');
 const OnboardStaff = require('../models/OnboardStaff');
+const SupportTicket = require('../models/SupportTicket');
 const User = require('../models/User');
 const { JWT_SECRET } = require('../middleware/auth');
 const { protectCadet, protectStaff, requireStaffPermission } = require('../middleware/onboardAuth');
@@ -328,6 +329,92 @@ router.put('/cadet/placement3', protectCadet, async (req, res) => {
 });
 
 // ==========================================
+// 2B. CADET SUPPORT TICKETS (ONBOARD LIVE TRACKING)
+// ==========================================
+
+// @route   GET /api/onboard/cadet/tickets
+router.get('/cadet/tickets', protectCadet, async (req, res) => {
+  try {
+    const tickets = await SupportTicket.find({ cadet: req.cadet._id }).sort({ updatedAt: -1 });
+    res.json({ success: true, tickets });
+  } catch (error) {
+    console.error('Fetch cadet tickets error:', error);
+    res.status(500).json({ success: false, message: 'Failed to load support tickets.' });
+  }
+});
+
+// @route   POST /api/onboard/cadet/tickets
+router.post('/cadet/tickets', protectCadet, async (req, res) => {
+  try {
+    const { subject, category, vesselName, currentPortOrPosition, priority, message } = req.body;
+    if (!subject || !message) {
+      return res.status(400).json({
+        success: false,
+        message: 'Subject and message are required to raise a ticket.',
+      });
+    }
+
+    const randomCode = Math.floor(1000 + Math.random() * 9000);
+    const ticketNumber = `MSTI-${new Date().getFullYear().toString().slice(-2)}${randomCode}`;
+
+    const ticket = await SupportTicket.create({
+      ticketNumber,
+      cadet: req.cadet._id,
+      subject: subject.trim(),
+      category: ['Onboard Issue', 'Sea-Time / Placement', 'Documentation / CDC', 'Emergency', 'General'].includes(category)
+        ? category
+        : 'Onboard Issue',
+      vesselName: vesselName ? vesselName.trim() : '',
+      currentPortOrPosition: currentPortOrPosition ? currentPortOrPosition.trim() : '',
+      priority: priority === 'Urgent' ? 'Urgent' : 'Normal',
+      status: 'Open',
+      messages: [
+        {
+          senderRole: 'cadet',
+          senderName: req.cadet.fullName,
+          text: message.trim(),
+        },
+      ],
+    });
+
+    res.status(201).json({ success: true, message: 'Support ticket created.', ticket });
+  } catch (error) {
+    console.error('Create cadet ticket error:', error);
+    res.status(500).json({ success: false, message: 'Failed to create support ticket.' });
+  }
+});
+
+// @route   POST /api/onboard/cadet/tickets/:id/reply
+router.post('/cadet/tickets/:id/reply', protectCadet, async (req, res) => {
+  try {
+    const { text } = req.body;
+    if (!text || !text.trim()) {
+      return res.status(400).json({ success: false, message: 'Reply message cannot be empty.' });
+    }
+
+    const ticket = await SupportTicket.findOne({ _id: req.params.id, cadet: req.cadet._id });
+    if (!ticket) {
+      return res.status(404).json({ success: false, message: 'Ticket not found.' });
+    }
+
+    ticket.messages.push({
+      senderRole: 'cadet',
+      senderName: req.cadet.fullName,
+      text: text.trim(),
+    });
+    if (ticket.status === 'Resolved') {
+      ticket.status = 'Open';
+    }
+    await ticket.save();
+
+    res.json({ success: true, ticket });
+  } catch (error) {
+    console.error('Cadet ticket reply error:', error);
+    res.status(500).json({ success: false, message: 'Failed to send reply.' });
+  }
+});
+
+// ==========================================
 // 3. STAFF ADMIN AUTHENTICATION
 // ==========================================
 
@@ -557,6 +644,64 @@ router.delete('/admin/cadets/:id', protectStaff, requireStaffPermission('editRec
     res.json({ success: true, message: 'Cadet record deleted.' });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Failed to delete cadet record.' });
+  }
+});
+
+// ==========================================
+// 4B. ADMIN — SUPPORT TICKETS
+// ==========================================
+
+// @route   GET /api/onboard/admin/tickets
+router.get('/admin/tickets', protectStaff, requireStaffPermission('viewRecords'), async (req, res) => {
+  try {
+    const { status } = req.query;
+    const query = {};
+    if (status && ['Open', 'In Progress', 'Resolved'].includes(status)) {
+      query.status = status;
+    }
+    const tickets = await SupportTicket.find(query)
+      .populate('cadet', 'fullName email stream studentId cdcNumber personalDetails.phone personalDetails.whatsapp trainingDetails.batchNumber')
+      .sort({ updatedAt: -1 });
+    res.json({ success: true, tickets });
+  } catch (error) {
+    console.error('Admin fetch tickets error:', error);
+    res.status(500).json({ success: false, message: 'Failed to load support tickets.' });
+  }
+});
+
+// @route   PUT /api/onboard/admin/tickets/:id
+router.put('/admin/tickets/:id', protectStaff, requireStaffPermission('editRecords'), async (req, res) => {
+  try {
+    const { status, replyText } = req.body;
+    const ticket = await SupportTicket.findById(req.params.id);
+    if (!ticket) {
+      return res.status(404).json({ success: false, message: 'Ticket not found.' });
+    }
+
+    if (status && ['Open', 'In Progress', 'Resolved'].includes(status)) {
+      ticket.status = status;
+    }
+
+    if (replyText && replyText.trim()) {
+      ticket.messages.push({
+        senderRole: 'staff',
+        senderName: req.staff.name || 'MSTI Staff',
+        text: replyText.trim(),
+      });
+      if (!status && ticket.status === 'Open') {
+        ticket.status = 'In Progress';
+      }
+    }
+
+    await ticket.save();
+    const populated = await SupportTicket.findById(ticket._id).populate(
+      'cadet',
+      'fullName email stream studentId cdcNumber personalDetails.phone personalDetails.whatsapp trainingDetails.batchNumber'
+    );
+    res.json({ success: true, message: 'Ticket updated.', ticket: populated });
+  } catch (error) {
+    console.error('Admin update ticket error:', error);
+    res.status(500).json({ success: false, message: 'Failed to update ticket.' });
   }
 });
 
