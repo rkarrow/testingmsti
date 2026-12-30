@@ -254,42 +254,6 @@ export default function OnboardCadetDashboard() {
     }
   }
 
-  const handleCreateTicket = async (e) => {
-    e.preventDefault()
-    setSaving(true)
-    try {
-      const res = await axios.post('/api/onboard/cadet/tickets', ticketForm, getAuthHeader())
-      const created = res.data.ticket
-      setLastCreatedTicket(created)
-      setTickets((prev) => [created, ...prev])
-      setTicketForm((prev) => ({
-        ...prev,
-        subject: '',
-        currentPortOrPosition: '',
-        priority: 'Normal',
-        message: '',
-      }))
-      showToast('success', `Ticket ${created.ticketNumber} created! Click "Send via WhatsApp" to notify MSTI immediately.`)
-    } catch (err) {
-      showToast('error', err.response?.data?.message || 'Failed to create support ticket.')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const handleTicketReply = async (ticketId) => {
-    const text = (replyDrafts[ticketId] || '').trim()
-    if (!text) return
-    try {
-      const res = await axios.post(`/api/onboard/cadet/tickets/${ticketId}/reply`, { text }, getAuthHeader())
-      setTickets((prev) => prev.map((t) => (t._id === ticketId ? res.data.ticket : t)))
-      setReplyDrafts((prev) => ({ ...prev, [ticketId]: '' }))
-      showToast('success', 'Reply sent.')
-    } catch (err) {
-      showToast('error', err.response?.data?.message || 'Failed to send reply.')
-    }
-  }
-
   const handleSavePlacement1 = async (e) => {
     e.preventDefault()
     setSaving(true)
@@ -304,42 +268,6 @@ export default function OnboardCadetDashboard() {
     }
   }
 
-  const handleCreateTicket = async (e) => {
-    e.preventDefault()
-    setSaving(true)
-    try {
-      const res = await axios.post('/api/onboard/cadet/tickets', ticketForm, getAuthHeader())
-      const created = res.data.ticket
-      setLastCreatedTicket(created)
-      setTickets((prev) => [created, ...prev])
-      setTicketForm((prev) => ({
-        ...prev,
-        subject: '',
-        currentPortOrPosition: '',
-        priority: 'Normal',
-        message: '',
-      }))
-      showToast('success', `Ticket ${created.ticketNumber} created! Click "Send via WhatsApp" to notify MSTI immediately.`)
-    } catch (err) {
-      showToast('error', err.response?.data?.message || 'Failed to create support ticket.')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const handleTicketReply = async (ticketId) => {
-    const text = (replyDrafts[ticketId] || '').trim()
-    if (!text) return
-    try {
-      const res = await axios.post(`/api/onboard/cadet/tickets/${ticketId}/reply`, { text }, getAuthHeader())
-      setTickets((prev) => prev.map((t) => (t._id === ticketId ? res.data.ticket : t)))
-      setReplyDrafts((prev) => ({ ...prev, [ticketId]: '' }))
-      showToast('success', 'Reply sent.')
-    } catch (err) {
-      showToast('error', err.response?.data?.message || 'Failed to send reply.')
-    }
-  }
-
   const handleSavePlacement2 = async (e) => {
     e.preventDefault()
     setSaving(true)
@@ -351,42 +279,6 @@ export default function OnboardCadetDashboard() {
       showToast('error', err.response?.data?.message || 'Failed to save 2nd placement.')
     } finally {
       setSaving(false)
-    }
-  }
-
-  const handleCreateTicket = async (e) => {
-    e.preventDefault()
-    setSaving(true)
-    try {
-      const res = await axios.post('/api/onboard/cadet/tickets', ticketForm, getAuthHeader())
-      const created = res.data.ticket
-      setLastCreatedTicket(created)
-      setTickets((prev) => [created, ...prev])
-      setTicketForm((prev) => ({
-        ...prev,
-        subject: '',
-        currentPortOrPosition: '',
-        priority: 'Normal',
-        message: '',
-      }))
-      showToast('success', `Ticket ${created.ticketNumber} created! Click "Send via WhatsApp" to notify MSTI immediately.`)
-    } catch (err) {
-      showToast('error', err.response?.data?.message || 'Failed to create support ticket.')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const handleTicketReply = async (ticketId) => {
-    const text = (replyDrafts[ticketId] || '').trim()
-    if (!text) return
-    try {
-      const res = await axios.post(`/api/onboard/cadet/tickets/${ticketId}/reply`, { text }, getAuthHeader())
-      setTickets((prev) => prev.map((t) => (t._id === ticketId ? res.data.ticket : t)))
-      setReplyDrafts((prev) => ({ ...prev, [ticketId]: '' }))
-      showToast('success', 'Reply sent.')
-    } catch (err) {
-      showToast('error', err.response?.data?.message || 'Failed to send reply.')
     }
   }
 
